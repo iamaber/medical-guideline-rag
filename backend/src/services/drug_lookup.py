@@ -24,25 +24,31 @@ class DrugLookup:
         self.drug_db: Dict[str, str] = self._load_drug_db()
         self._normalized_db: Dict[str, str] = self._build_normalized_db(self.drug_db)
 
+    def _read_drug_db(self) -> Dict[str, str]:
+        """Read and parse the drug database JSON file, raising on I/O or format errors."""
+        with open(self.db_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        brands = data["brands"] if isinstance(data, dict) and "brands" in data else data
+        if not isinstance(brands, list):
+            raise ValueError("Drug database must be a list of brand records")
+        drug_lookup: Dict[str, str] = {}
+        for brand in brands:
+            if isinstance(brand, dict):
+                name = brand.get("brand_name", brand.get("name", ""))
+                url = brand.get("brand_url", brand.get("url", ""))
+                if name and url:
+                    drug_lookup[name.lower()] = url
+        logger.info(f"Loaded {len(drug_lookup)} drugs from database")
+        return drug_lookup
+
     def _load_drug_db(self) -> Dict[str, str]:
-        """Load the drug database from JSON file.
+        """Load the drug database from JSON file, returning empty dict on startup errors.
 
         Returns:
             Dictionary mapping drug names to their URLs.
         """
         try:
-            with open(self.db_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            brands = data["brands"] if isinstance(data, dict) and "brands" in data else data
-            drug_lookup = {}
-            for brand in brands:
-                if isinstance(brand, dict):
-                    name = brand.get("brand_name", brand.get("name", ""))
-                    url = brand.get("brand_url", brand.get("url", ""))
-                    if name and url:
-                        drug_lookup[name.lower()] = url
-            logger.info(f"Loaded {len(drug_lookup)} drugs from database")
-            return drug_lookup
+            return self._read_drug_db()
         except FileNotFoundError:
             logger.error(f"Drug database not found at {self.db_path}")
             return {}
@@ -154,13 +160,13 @@ class DrugLookup:
         return {cls._normalize(name): url for name, url in drug_db.items()}
 
     def reload_database(self) -> bool:
-        """Reload the drug database from disk.
+        """Reload the drug database from disk, keeping prior data on failure.
 
         Returns:
             True if successful, False otherwise.
         """
         try:
-            drug_db = self._load_drug_db()
+            drug_db = self._read_drug_db()
             normalized_db = self._build_normalized_db(drug_db)
             self.drug_db = drug_db
             self._normalized_db = normalized_db

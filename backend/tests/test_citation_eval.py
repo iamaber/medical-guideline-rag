@@ -9,9 +9,11 @@ import pytest
 from eval.corpus import ArticleRecord, build_corpus, load_corpus
 from eval.evaluator import evaluate_case, evaluate_dataset, format_report
 from eval.judges import LexicalOverlapJudge, LLMJudge, ManualLabelJudge
-from eval.parser import extract_pmids, parse_answer
+from eval.parser import extract_pmids, extract_who_citations, parse_answer
 from eval.run_eval import DEFAULT_CASES_PATH, DEFAULT_METADATA_PATH, load_cases, main
 from eval.schemas import EvalCase, ExpectedCitationLabel, PatientProfile
+from src.models.llm_config import LLMSettings
+from src.services.llm_client import reset_llm_client
 
 
 def _sample_corpus() -> Dict[str, ArticleRecord]:
@@ -52,38 +54,111 @@ def _patient() -> PatientProfile:
     )
 
 
-def test_extract_pmids_handles_single_multiple_and_linked_formats() -> None:
+def test_extract_pmids_handles_single_multiple_parenthesized_and_linked_formats() -> None:
     assert extract_pmids("Claim one [PMID:39838337].") == ["39838337"]
-    assert extract_pmids("Claim two [PMID: 39838337, PMID: 40124766].") == [
+    assert extract_pmids("Claim two [PMID 39838337].") == ["39838337"]
+    assert extract_pmids("Claim three (PMIDs: 39838337, 40124766).") == [
         "39838337",
         "40124766",
     ]
-    assert extract_pmids("Claim three [PMID:39838337, 40124766][PMID:39838337].") == [
+    assert extract_pmids("Claim four [PMID: 39838337, PMID: 40124766].") == [
         "39838337",
         "40124766",
     ]
-    linked = "Claim four [[PMID:39838337](https://pubmed.ncbi.nlm.nih.gov/39838337/)]."
+    assert extract_pmids("Claim five [PMID:39838337, 40124766][PMID:39838337].") == [
+        "39838337",
+        "40124766",
+    ]
+    linked = "Claim six [[PMID:39838337](https://pubmed.ncbi.nlm.nih.gov/39838337/)]."
     assert extract_pmids(linked) == ["39838337"]
 
 
-def test_parse_answer_separates_claims_abstentions_headings_and_disclaimers() -> None:
+def test_post_period_citations_attach_to_preceding_sentence() -> None:
+    end_of_block = parse_answer("- Adherence is crucial to control blood pressure. [PMID:39838337]")
+    assert len(end_of_block.claims) == 1
+    assert end_of_block.claims[0].pmids == ("39838337",)
+    assert "Adherence is crucial" in end_of_block.claims[0].claim_text
+
+    mid_paragraph = parse_answer(
+        "Adherence is crucial to control blood pressure. [PMID:39838337] "
+        "Fixed-dose combinations simplify therapy. [PMID:40124766]"
+    )
+    assert len(mid_paragraph.claims) == 2
+    assert mid_paragraph.claims[0].pmids == ("39838337",)
+    assert "Adherence is crucial" in mid_paragraph.claims[0].claim_text
+    assert mid_paragraph.claims[1].pmids == ("40124766",)
+    assert "Fixed-dose combinations" in mid_paragraph.claims[1].claim_text
+
+
+def test_who_citations_are_tracked_and_not_counted_as_uncited() -> None:
     answer = (
-        "## Medication-Specific Guidance\n"
-        "- Poor adherence impairs blood pressure control in Bangladesh [PMID:39838337]. "
-        "**Take** 5 mg daily at 0.5x dose.\n"
-        "- Specific pharmacokinetic interaction data is not detailed in the provided text.\n\n"
-        "**For education only. This is not medical advice.**"
+        "- Self-monitoring of blood pressure during pregnancy is supported by WHO guidance "
+        "[WHO: Self-monitoring of blood pressure during pregnancy].\n"
+        "- Poor adherence impairs hypertension control [PMID:39838337]."
+    )
+    parsed = parse_answer(answer)
+    assert len(parsed.claims) == 2
+    assert extract_who_citations(answer) == ["Self-monitoring of blood pressure during pregnancy"]
+    assert parsed.claims[0].who_citations == ("Self-monitoring of blood pressure during pregnancy",)
+
+    case = EvalCase(
+        case_id="who_case",
+        patient=_patient(),
+        retrieved_pmids=["39838337"],
+        answer=answer,
+    )
+    result = evaluate_case(case, _sample_corpus(), LexicalOverlapJudge())
+    assert result.total_claims == 2
+    assert result.cited_claims == 2
+    assert result.uncited_claims == 0
+    assert result.who_citations == 1
+    assert result.total_citations == 1
+    assert result.supported_citations == 1
+
+
+def test_parser_preserves_short_claims_wrapped_bullets_and_guards_abstentions_and_disclaimers():
+    answer = (
+        "## Clinical Notes\n"
+        "- Avoid alcohol [PMID:99999999].\n"
+        "- Stop metformin.\n"
+        "- Monitor blood pressure regularly across follow-up visits\n"
+        "  to detect uncontrolled hypertension early [PMID:39838337].\n"
+        "- The provided context does not address drug interactions with grapefruit.\n"
+        "- Not specified in the provided text, but double the warfarin dose immediately.\n"
+        "- Consult your doctor and stop warfarin five days before surgery.\n"
+        "| Drug | Action |\n"
+        "| --- | --- |\n"
+        "| Metformin | Take with meals |\n\n"
+        "**For education only. This is not medical advice.**\n"
+        "Consult your healthcare provider for personalized medical advice."
     )
 
     parsed = parse_answer(answer)
+    claim_texts = [c.claim_text for c in parsed.claims]
 
-    assert len(parsed.claims) == 2
-    assert parsed.claims[0].pmids == ("39838337",)
-    assert "Poor adherence" in parsed.claims[0].claim_text
-    assert parsed.claims[1].pmids == ()
-    assert "0.5x" in parsed.claims[1].claim_text
+    # Short fabricated citation and short uncited bullet are both preserved.
+    assert any("Avoid alcohol" in text for text in claim_texts)
+    assert parsed.claims[0].pmids == ("99999999",)
+    assert any("Stop metformin" in text for text in claim_texts)
+
+    # Wrapped list item stayed together as a single cited claim.
+    wrapped = [c for c in parsed.claims if "Monitor blood pressure regularly" in c.claim_text]
+    assert len(wrapped) == 1
+    assert wrapped[0].pmids == ("39838337",)
+
+    # Mixed abstention + clinical advice and clinical consult directive are kept as claims.
+    assert any("double the warfarin dose" in text for text in claim_texts)
+    assert any("stop warfarin five days before surgery" in text for text in claim_texts)
+
+    # Table header row ("Drug | Action") was skipped; body claim kept.
+    assert not any(text == "Drug" or text == "Action" for text in claim_texts)
+    assert any("Take with meals" in text for text in claim_texts)
+
+    # Pure abstention separated; pure disclaimers excluded.
     assert len(parsed.abstentions) == 1
-    assert "not detailed in the provided text" in parsed.abstentions[0].claim_text
+    assert "does not address" in parsed.abstentions[0].claim_text
+    assert not any("not medical advice" in text.lower() for text in claim_texts)
+    assert not any("personalized medical advice" in text.lower() for text in claim_texts)
 
 
 def test_build_corpus_prefers_richest_abstract_per_pmid() -> None:
@@ -116,6 +191,33 @@ def test_build_corpus_prefers_richest_abstract_per_pmid() -> None:
     corpus = build_corpus(records)
     assert list(corpus.keys()) == ["39838337"]
     assert "improves BP control" in corpus["39838337"].abstract
+
+
+def test_empty_retrieved_pmids_flags_citations_as_unretrieved_while_none_checks_corpus() -> None:
+    answer = (
+        "- Poor medication adherence harms hypertension blood pressure " "control [PMID:39838337]."
+    )
+
+    empty_retrieval = EvalCase(
+        case_id="empty_ctx",
+        patient=_patient(),
+        retrieved_pmids=[],
+        answer=answer,
+    )
+    res_empty = evaluate_case(empty_retrieval, _sample_corpus(), LexicalOverlapJudge())
+    assert res_empty.unretrieved_citations == 1
+    assert res_empty.supported_citations == 0
+    assert res_empty.citation_checks[0].verdict == "unretrieved_pmid"
+
+    unknown_retrieval = EvalCase(
+        case_id="unknown_ctx",
+        patient=_patient(),
+        retrieved_pmids=None,
+        answer=answer,
+    )
+    res_unknown = evaluate_case(unknown_retrieval, _sample_corpus(), LexicalOverlapJudge())
+    assert res_unknown.unretrieved_citations == 0
+    assert res_unknown.supported_citations == 1
 
 
 def test_evaluate_case_flags_supported_unsupported_fabricated_unretrieved_and_uncited() -> None:
@@ -197,7 +299,7 @@ def test_lexical_judge_matches_hyphenated_compound_terms_in_preprocessed_abstrac
     assert verdict.score >= 0.5
 
 
-def test_llm_judge_is_mockable_and_handles_valid_and_malformed_outputs() -> None:
+def test_llm_judge_records_judge_error_separately_from_unsupported() -> None:
     responses = iter(
         [
             (
@@ -210,17 +312,65 @@ def test_llm_judge_is_mockable_and_handles_valid_and_malformed_outputs() -> None
     )
     judge = LLMJudge(generate_fn=lambda _sys, _usr: next(responses))
 
-    v1 = judge.judge("Poor adherence harms BP control.", "39838337", "Abstract text", "Title")
-    v2 = judge.judge("Unrelated claim.", "39838337", "Abstract text", "Title")
-    v3 = judge.judge("Malformed check.", "39838337", "Abstract text", "Title")
+    case = EvalCase(
+        case_id="llm_mix",
+        patient=_patient(),
+        retrieved_pmids=["39838337"],
+        answer=(
+            "- Poor adherence harms BP control [PMID:39838337].\n"
+            "- Unrelated claim about malaria [PMID:39838337].\n"
+            "- Claim hitting malformed judge output [PMID:39838337]."
+        ),
+        expected_labels=[
+            ExpectedCitationLabel(
+                sentence_contains="Poor adherence", pmid="39838337", supported=True
+            ),
+            ExpectedCitationLabel(
+                sentence_contains="Unrelated claim", pmid="39838337", supported=False
+            ),
+            ExpectedCitationLabel(
+                sentence_contains="malformed judge output", pmid="39838337", supported=True
+            ),
+        ],
+    )
+    result = evaluate_case(case, _sample_corpus(), judge)
 
-    assert v1.supported is True
-    assert v1.score == pytest.approx(0.92)
-    assert v2.supported is False
-    assert v2.score == pytest.approx(0.1)
-    assert v3.supported is False
-    assert v3.score == 0.0
-    assert "LLM judge error" in v3.rationale
+    assert [c.verdict for c in result.citation_checks] == [
+        "supported",
+        "unsupported",
+        "judge_error",
+    ]
+    assert result.supported_citations == 1
+    assert result.unsupported_citations == 1
+    assert result.judge_errors == 1
+    # Judge errors are excluded from the scored support-rate and label-agreement denominators.
+    assert result.citation_support_rate == pytest.approx(0.5)
+    assert result.manual_label_total == 2
+    assert result.manual_label_agreement == pytest.approx(1.0)
+
+
+def test_cli_llm_judge_fails_fast_when_no_api_key_configured(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in LLMSettings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+    reset_llm_client()
+    # Prevent reading any local backend/.env file during test.
+    from src.services import llm_client as llm_module
+
+    orig_cls = llm_module.UnifiedLLMClient
+    monkeypatch.setattr(
+        llm_module,
+        "UnifiedLLMClient",
+        lambda: orig_cls(LLMSettings(_env_file=None)),
+    )
+
+    rc = main(["--judge", "llm"])
+    err = capsys.readouterr().err
+
+    reset_llm_client()
+    assert rc == 2
+    assert "no LLM API key is configured" in err
 
 
 def test_manual_label_judge_raises_when_label_is_missing() -> None:
@@ -238,7 +388,7 @@ def test_manual_label_judge_raises_when_label_is_missing() -> None:
         evaluate_case(case, _sample_corpus(), ManualLabelJudge())
 
 
-def test_bundled_eval_dataset_is_valid_grounded_and_consistent_across_judges() -> None:
+def test_bundled_eval_dataset_is_valid_grounded_and_exposes_lexical_limits() -> None:
     cases = load_cases(DEFAULT_CASES_PATH)
     corpus = load_corpus(DEFAULT_METADATA_PATH)
 
@@ -247,7 +397,7 @@ def test_bundled_eval_dataset_is_valid_grounded_and_consistent_across_judges() -
 
     # Every retrieved_pmid declared across all cases must exist in the bundled corpus.
     for case in cases:
-        for pmid in case.retrieved_pmids:
+        for pmid in case.retrieved_pmids or []:
             assert pmid in corpus, f"{case.case_id} references missing retrieved PMID:{pmid}"
 
     manual_summary = evaluate_dataset(cases, corpus, ManualLabelJudge())
@@ -260,17 +410,19 @@ def test_bundled_eval_dataset_is_valid_grounded_and_consistent_across_judges() -
     assert manual_summary.by_category["failure_mode"].uncited_claim_rate > 0.0
     assert manual_summary.fabricated_citations >= 2
     assert manual_summary.unretrieved_citations >= 2
-    assert manual_summary.unsupported_citations >= 4
+    assert manual_summary.unsupported_citations >= 7
 
+    # Lexical judge catches fabricated/unretrieved/off-topic failures but misses near-miss
+    # polarity/drug-swap inversions, so agreement is high but honestly below 100%.
     assert lexical_summary.manual_label_agreement is not None
-    assert lexical_summary.manual_label_agreement >= 0.95
+    assert 0.85 <= lexical_summary.manual_label_agreement < 1.0
 
     report = format_report(lexical_summary, verbose=True)
     assert "Citation Faithfulness Evaluation" in report
     assert "Uncited claim rate" in report
 
 
-def test_cli_json_output_and_threshold_gates(
+def test_cli_json_output_threshold_gates_and_error_exit_codes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     metadata_path = tmp_path / "metadata.json"
@@ -341,7 +493,8 @@ def test_cli_json_output_and_threshold_gates(
     assert payload["supported_citations"] == 1
     assert payload["uncited_claims"] == 1
 
-    rc_fail = main(
+    # Threshold breach exits 1.
+    rc_threshold = main(
         [
             "--cases",
             str(cases_path),
@@ -353,4 +506,23 @@ def test_cli_json_output_and_threshold_gates(
             "0.1",
         ]
     )
-    assert rc_fail == 1
+    assert rc_threshold == 1
+
+    # Missing file exits 2 (distinct from threshold breach).
+    rc_missing = main(["--cases", str(tmp_path / "does-not-exist.json")])
+    assert rc_missing == 2
+
+    # Empty filtered dataset exits 2 rather than passing --max-uncited-rate 0.
+    rc_empty = main(
+        [
+            "--cases",
+            str(cases_path),
+            "--metadata",
+            str(metadata_path),
+            "--category",
+            "failure_mode",
+            "--max-uncited-rate",
+            "0.0",
+        ]
+    )
+    assert rc_empty == 2

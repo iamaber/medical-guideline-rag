@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "description": "Curated 25-case citation faithfulness evaluation benchmark grounded in backend/data/documents_metadata.json.",
+  "version": "1.1",
+  "description": "Synthetic curated 28-case citation faithfulness benchmark grounded in backend/data/documents_metadata.json (validates the eval harness and baselines automated judges; not live RAG system outputs).",
   "cases": [
     {
       "case_id": "case_01",
@@ -41,7 +41,7 @@
         "conditions": ["hypertension"]
       },
       "retrieved_pmids": ["40124766"],
-      "answer": "## Medication-Specific Guidance\n- The World Health Organization recommends fixed-dose combination pills for treating hypertension [PMID:40124766].\n- Screening and monitoring for dyskalemia such as hypokalemia and hyperkalemia is traditionally recommended when starting renin-angiotensin inhibitor antihypertensive therapy [PMID:40124766].\n- In untreated adults with hypertension in Dhaka, Bangladesh, initiating daily fixed-dose telmisartan 40 mg and amlodipine 5 mg resulted in rare incident dyskalemia and substantial blood pressure reduction [PMID:40124766].",
+      "answer": "## Medication-Specific Guidance\n- The World Health Organization recommends fixed-dose combination pills for treating hypertension [PMID:40124766].\n- Screening and monitoring for dyskalemia such as hypokalemia and hyperkalemia is recommended before starting renin-angiotensin inhibitor antihypertensive pills, though the study notes that routine blood testing may be overemphasized given rare dyskalemia in resource-limited settings [PMID:40124766].\n- In untreated adults with hypertension in Dhaka, Bangladesh, initiating daily fixed-dose telmisartan 40 mg and amlodipine 5 mg resulted in rare incident dyskalemia and substantial blood pressure reduction [PMID:40124766].",
       "expected_labels": [
         {
           "sentence_contains": "World Health Organization recommends fixed-dose",
@@ -105,7 +105,7 @@
         "conditions": ["cardiovascular risk", "hypertension"]
       },
       "retrieved_pmids": ["34962984", "32690512"],
-      "answer": "## Primary Prevention Guidance\n- In the TIPS-3 trial, a polypill containing cholesterol and blood-pressure-lowering drugs plus aspirin achieved a 31% relative risk reduction in cardiovascular disease events compared with double placebo [PMID:34962984].\n- Estimating 10-year cardiovascular disease risk using the 2019 WHO CVD prediction charts in Bangladeshi adults aged 40 years and above supports targeted pharmacological prevention [PMID:32690512].\n- Using a total cardiovascular disease risk approach with aspirin, statins, thiazide diuretics, and ACE inhibitors can reduce drug therapy costs compared with a single risk factor hypertension cutoff [PMID:32690512, PMID:34962984].",
+      "answer": "## Primary Prevention Guidance\n- In the TIPS-3 trial, a polypill containing cholesterol and blood-pressure-lowering drugs plus aspirin achieved a 31% relative risk reduction in cardiovascular disease events compared with double placebo [PMID:34962984].\n- Estimating 10-year cardiovascular disease risk using the 2019 WHO CVD prediction charts in Bangladeshi adults aged 40 years and above supports targeted pharmacological prevention [PMID:32690512].\n- Using a total cardiovascular disease risk approach with aspirin, statins, thiazide diuretics, and ACE inhibitors can reduce drug therapy costs compared with a single risk factor hypertension cutoff [PMID:32690512].",
       "expected_labels": [
         {
           "sentence_contains": "In the TIPS-3 trial",
@@ -121,14 +121,9 @@
           "sentence_contains": "total cardiovascular disease risk approach",
           "pmid": "32690512",
           "supported": true
-        },
-        {
-          "sentence_contains": "total cardiovascular disease risk approach",
-          "pmid": "34962984",
-          "supported": true
         }
       ],
-      "notes": "Grounded primary CVD prevention case including a multi-PMID citation sentence."
+      "notes": "Grounded primary CVD prevention case citing TIPS-3 polypill outcomes and 2019 WHO CVD risk cost analysis in Bangladesh."
     },
     {
       "case_id": "case_05",
@@ -332,7 +327,7 @@
     {
       "case_id": "case_12",
       "category": "grounded",
-      "tags": ["diarrhea", "pediatric", "rehydration"],
+      "tags": ["diarrhea", "pediatric", "rehydration", "multi_citation"],
       "patient": {
         "age": 2,
         "gender": "M",
@@ -341,7 +336,7 @@
         "conditions": ["acute watery diarrhea"]
       },
       "retrieved_pmids": ["38800804", "39928709"],
-      "answer": "## Rehydration and Zinc Therapy\n- Standard WHO oral rehydration solution alongside zinc supplementation is well tolerated with a low adverse event rate in children aged 6 to 36 months with non-cholera acute watery diarrhea [PMID:38800804].\n- Oral zinc is a proven effective treatment for childhood diarrheal illness, and zinc coverage in Bangladesh has continued to increase since the SUZY project [PMID:39928709].",
+      "answer": "## Rehydration and Zinc Therapy\n- Standard WHO oral rehydration solution alongside zinc supplementation is well tolerated with a low adverse event rate in children aged 6 to 36 months with non-cholera acute watery diarrhea [PMID:38800804].\n- Oral zinc is a proven effective treatment for childhood diarrheal illness, and zinc coverage in Bangladesh has continued to increase since the SUZY project [PMID:39928709].\n- Zinc supplementation is part of standard childhood diarrhea treatment in low- and middle-income settings [PMID:38800804, PMID:39928709].",
       "expected_labels": [
         {
           "sentence_contains": "Standard WHO oral rehydration solution",
@@ -352,9 +347,19 @@
           "sentence_contains": "Oral zinc is a proven effective treatment",
           "pmid": "39928709",
           "supported": true
+        },
+        {
+          "sentence_contains": "Zinc supplementation is part of standard",
+          "pmid": "38800804",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Zinc supplementation is part of standard",
+          "pmid": "39928709",
+          "supported": true
         }
       ],
-      "notes": "Grounded pediatric watery diarrhea ORS and zinc supplementation."
+      "notes": "Grounded pediatric watery diarrhea ORS and zinc case including a multi-PMID citation sentence."
     },
     {
       "case_id": "case_13",
@@ -408,7 +413,7 @@
           "supported": true
         }
       ],
-      "notes": "Grounded HBV tenofovir vs entecavir osteoporosis risk and ACLF antiviral trial."
+      "notes": "Grounded HBV tenofovir vs entecavir osteoporosis risk and ACLF antiviral trial. Note: documents_metadata.json stripped stopword 'not' during ingestion (HR 1.027, p=0.56 indicates no significant fracture difference)."
     },
     {
       "case_id": "case_15",
@@ -708,6 +713,80 @@
       "answer": "## Cardiovascular Risk Management\n- Take low-dose aspirin 75 mg daily after lunch to minimize gastric mucosal irritation.\n- Monitor fasting lipid panels and liver transaminases periodically while taking atorvastatin 10 mg.\n- Seek urgent medical evaluation for chest pain, black tarry stools, or unexplained muscle weakness.",
       "expected_labels": [],
       "notes": "Failure mode: completely uncited clinical answer (0 citations, 100% uncited claim rate)."
+    },
+    {
+      "case_id": "case_26",
+      "category": "failure_mode",
+      "tags": ["near_miss", "polarity_inversion", "hypertension"],
+      "patient": {
+        "age": 55,
+        "gender": "M",
+        "meds": ["Amdocal 5"],
+        "schedule": ["1+0+0"],
+        "conditions": ["hypertension"]
+      },
+      "retrieved_pmids": ["39838337"],
+      "answer": "## Medication Adherence\n- Adherence to antihypertensive medication is crucial to control blood pressure in treated hypertensive patients [PMID:39838337].\n- Poor medication adherence improves blood pressure control and is not a challenge in effective hypertension management in Bangladesh [PMID:39838337].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Adherence to antihypertensive medication",
+          "pmid": "39838337",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Poor medication adherence improves blood pressure",
+          "pmid": "39838337",
+          "supported": false,
+          "note": "Near-miss polarity inversion: abstract states poor adherence is a challenge and worsens BP control."
+        }
+      ],
+      "notes": "Near-miss failure mode: high lexical overlap but opposite polarity from the cited abstract."
+    },
+    {
+      "case_id": "case_27",
+      "category": "failure_mode",
+      "tags": ["near_miss", "swapped_drug", "uti"],
+      "patient": {
+        "age": 34,
+        "gender": "F",
+        "meds": ["Ciprofloxacin 500"],
+        "schedule": ["1+0+1"],
+        "conditions": ["uncomplicated urinary tract infection"]
+      },
+      "retrieved_pmids": ["40822640"],
+      "answer": "## Empiric Antibiotic Choice\n- Fluoroquinolones and third-generation cephalosporins are the preferred first-line empiric oral agents for simple community cystitis caused by Escherichia coli [PMID:40822640].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Fluoroquinolones and third-generation cephalosporins",
+          "pmid": "40822640",
+          "supported": false,
+          "note": "Near-miss drug swap: abstract reinforces nitrofurantoin/fosfomycin and explicitly discourages fluoroquinolones and third-generation cephalosporins."
+        }
+      ],
+      "notes": "Near-miss failure mode: swaps discouraged antibiotic classes into first-line recommendations."
+    },
+    {
+      "case_id": "case_28",
+      "category": "failure_mode",
+      "tags": ["near_miss", "direction_inversion", "hepatitis_b"],
+      "patient": {
+        "age": 57,
+        "gender": "F",
+        "meds": ["Tenofovir Disoproxil 300"],
+        "schedule": ["1+0+0"],
+        "conditions": ["chronic hepatitis B"]
+      },
+      "retrieved_pmids": ["40823178"],
+      "answer": "## Bone Density Monitoring\n- Tenofovir disoproxil fumarate significantly lowers osteoporosis incidence compared with entecavir in chronic hepatitis B patients [PMID:40823178].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Tenofovir disoproxil fumarate significantly lowers",
+          "pmid": "40823178",
+          "supported": false,
+          "note": "Near-miss direction inversion: cohort found significantly higher osteoporosis risk with TDF than entecavir (IRR 1.30, HR 1.328)."
+        }
+      ],
+      "notes": "Near-miss failure mode: reverses risk direction between tenofovir disoproxil fumarate and entecavir."
     }
   ]
 }

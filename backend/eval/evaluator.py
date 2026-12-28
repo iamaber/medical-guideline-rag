@@ -10,6 +10,7 @@ from eval.schemas import (
     CaseEvaluation,
     CategoryMetrics,
     CitationCheck,
+    CitationVerdict,
     EvalCase,
     EvaluationSummary,
 )
@@ -28,14 +29,16 @@ def evaluate_case(
 ) -> CaseEvaluation:
     """Evaluate citation grounding and uncited claim rate for a single patient case."""
     parsed = parse_answer(case.answer)
-    retrieved_set = set(case.retrieved_pmids)
+    retrieved_set = set(case.retrieved_pmids) if case.retrieved_pmids is not None else None
 
     citation_checks: List[CitationCheck] = []
     uncited_sentences: List[str] = []
     cited_claims = 0
+    who_citations = 0
 
     for sentence in parsed.claims:
-        if not sentence.pmids:
+        who_citations += len(sentence.who_citations)
+        if not sentence.pmids and not sentence.who_citations:
             uncited_sentences.append(sentence.raw)
             continue
 
@@ -44,7 +47,7 @@ def evaluate_case(
             expected_supported = find_expected_label(case, pmid, sentence.raw, sentence.claim_text)
             article = corpus.get(pmid)
             in_corpus = article is not None
-            in_retrieved_context = (not retrieved_set) or (pmid in retrieved_set)
+            in_retrieved_context = True if retrieved_set is None else (pmid in retrieved_set)
 
             if not in_corpus:
                 citation_checks.append(
@@ -79,14 +82,22 @@ def evaluate_case(
                 )
             else:
                 assert article is not None
+                abstract_text = case.abstract_overrides.get(pmid, article.abstract)
                 judge_verdict = judge.judge(
                     sentence.claim_text,
                     pmid,
-                    article.abstract,
+                    abstract_text,
                     article.title,
                     case=case,
                     raw_sentence=sentence.raw,
                 )
+                verdict: CitationVerdict
+                if judge_verdict.error:
+                    verdict = "judge_error"
+                elif judge_verdict.supported:
+                    verdict = "supported"
+                else:
+                    verdict = "unsupported"
                 citation_checks.append(
                     CitationCheck(
                         sentence=sentence.raw,
@@ -94,7 +105,7 @@ def evaluate_case(
                         pmid=pmid,
                         in_corpus=True,
                         in_retrieved_context=True,
-                        verdict="supported" if judge_verdict.supported else "unsupported",
+                        verdict=verdict,
                         support_score=judge_verdict.score,
                         rationale=judge_verdict.rationale,
                         expected_supported=expected_supported,
@@ -110,8 +121,14 @@ def evaluate_case(
     unsupported_citations = sum(1 for c in citation_checks if c.verdict == "unsupported")
     fabricated_citations = sum(1 for c in citation_checks if c.verdict == "fabricated_pmid")
     unretrieved_citations = sum(1 for c in citation_checks if c.verdict == "unretrieved_pmid")
+    judge_errors = sum(1 for c in citation_checks if c.verdict == "judge_error")
 
-    labeled = [c for c in citation_checks if c.expected_supported is not None]
+    scored_citations = total_citations - judge_errors
+    labeled = [
+        c
+        for c in citation_checks
+        if c.expected_supported is not None and c.verdict != "judge_error"
+    ]
     manual_matches = sum(
         1 for c in labeled if (c.verdict == "supported") == bool(c.expected_supported)
     )
@@ -125,6 +142,7 @@ def evaluate_case(
         uncited_claims=uncited_claims,
         uncited_claim_rate=round(uncited_claims / total_claims, 4) if total_claims else 0.0,
         abstention_sentences=len(parsed.abstentions),
+        who_citations=who_citations,
         total_citations=total_citations,
         valid_corpus_citations=valid_corpus_citations,
         in_context_citations=in_context_citations,
@@ -132,7 +150,8 @@ def evaluate_case(
         unsupported_citations=unsupported_citations,
         fabricated_citations=fabricated_citations,
         unretrieved_citations=unretrieved_citations,
-        citation_support_rate=_safe_rate(supported_citations, total_citations),
+        judge_errors=judge_errors,
+        citation_support_rate=_safe_rate(supported_citations, scored_citations),
         citation_checks=citation_checks,
         uncited_claim_sentences=uncited_sentences,
         manual_label_total=len(labeled),
@@ -153,6 +172,7 @@ def evaluate_dataset(
     cited_claims = sum(r.cited_claims for r in case_results)
     uncited_claims = sum(r.uncited_claims for r in case_results)
     abstentions = sum(r.abstention_sentences for r in case_results)
+    who_citations = sum(r.who_citations for r in case_results)
 
     total_citations = sum(r.total_citations for r in case_results)
     valid_corpus = sum(r.valid_corpus_citations for r in case_results)
@@ -161,6 +181,8 @@ def evaluate_dataset(
     unsupported = sum(r.unsupported_citations for r in case_results)
     fabricated = sum(r.fabricated_citations for r in case_results)
     unretrieved = sum(r.unretrieved_citations for r in case_results)
+    judge_errors = sum(r.judge_errors for r in case_results)
+    scored_citations = total_citations - judge_errors
 
     manual_total = sum(r.manual_label_total for r in case_results)
     manual_matches = sum(r.manual_label_matches for r in case_results)
@@ -173,16 +195,20 @@ def evaluate_dataset(
     for category, items in sorted(grouped.items()):
         cat_claims = sum(i.total_claims for i in items)
         cat_uncited = sum(i.uncited_claims for i in items)
+        cat_who = sum(i.who_citations for i in items)
         cat_citations = sum(i.total_citations for i in items)
         cat_supported = sum(i.supported_citations for i in items)
+        cat_errors = sum(i.judge_errors for i in items)
         by_category[category] = CategoryMetrics(
             cases=len(items),
             total_claims=cat_claims,
             uncited_claims=cat_uncited,
             uncited_claim_rate=round(cat_uncited / cat_claims, 4) if cat_claims else 0.0,
+            who_citations=cat_who,
             total_citations=cat_citations,
             supported_citations=cat_supported,
-            citation_support_rate=_safe_rate(cat_supported, cat_citations),
+            judge_errors=cat_errors,
+            citation_support_rate=_safe_rate(cat_supported, cat_citations - cat_errors),
         )
 
     return EvaluationSummary(
@@ -193,6 +219,7 @@ def evaluate_dataset(
         uncited_claims=uncited_claims,
         uncited_claim_rate=round(uncited_claims / total_claims, 4) if total_claims else 0.0,
         abstention_sentences=abstentions,
+        who_citations=who_citations,
         total_citations=total_citations,
         valid_corpus_citations=valid_corpus,
         in_context_citations=in_context,
@@ -200,7 +227,8 @@ def evaluate_dataset(
         unsupported_citations=unsupported,
         fabricated_citations=fabricated,
         unretrieved_citations=unretrieved,
-        citation_support_rate=_safe_rate(supported, total_citations),
+        judge_errors=judge_errors,
+        citation_support_rate=_safe_rate(supported, scored_citations),
         valid_corpus_citation_rate=_safe_rate(valid_corpus, total_citations),
         in_context_citation_rate=_safe_rate(in_context, total_citations),
         fabricated_pmid_rate=_safe_rate(fabricated, total_citations),
@@ -220,6 +248,7 @@ def _fmt_pct(value: Optional[float]) -> str:
 
 def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
     """Format an EvaluationSummary as a human-readable CLI report."""
+    scored_citations = summary.total_citations - summary.judge_errors
     lines = [
         f"Citation Faithfulness Evaluation (judge={summary.judge_name})",
         "=" * 64,
@@ -228,13 +257,15 @@ def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
         f"(cited: {summary.cited_claims}, uncited: {summary.uncited_claims})",
         f"Uncited claim rate:       {_fmt_pct(summary.uncited_claim_rate)}",
         f"Explicit abstentions:     {summary.abstention_sentences}",
-        f"Total PMID citations:     {summary.total_citations}",
+        f"WHO citations (unscored): {summary.who_citations}",
+        f"Total PMID citations:     {summary.total_citations} (scored: {scored_citations})",
         f"  Supported:              {summary.supported_citations} "
         f"({_fmt_pct(summary.citation_support_rate)})",
         f"  Unsupported:            {summary.unsupported_citations}",
         f"  Fabricated PMID:        {summary.fabricated_citations} "
         f"({_fmt_pct(summary.fabricated_pmid_rate)})",
         f"  Unretrieved PMID:       {summary.unretrieved_citations}",
+        f"  Judge errors:           {summary.judge_errors}",
         f"Valid corpus PMIDs:       {summary.valid_corpus_citations}/{summary.total_citations} "
         f"({_fmt_pct(summary.valid_corpus_citation_rate)})",
         f"In-context PMIDs:         {summary.in_context_citations}/{summary.total_citations} "
@@ -251,9 +282,10 @@ def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
         lines.append("")
         lines.append("Breakdown by category:")
         for category, stats in summary.by_category.items():
+            cat_scored = stats.total_citations - stats.judge_errors
             lines.append(
                 f"  - {category:<14} cases={stats.cases:<3} "
-                f"supported={stats.supported_citations}/{stats.total_citations} "
+                f"supported={stats.supported_citations}/{cat_scored} "
                 f"({_fmt_pct(stats.citation_support_rate)})  "
                 f"uncited={stats.uncited_claims}/{stats.total_claims} "
                 f"({_fmt_pct(stats.uncited_claim_rate)})"
@@ -265,7 +297,7 @@ def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
         for case in summary.cases:
             lines.append(
                 f"  [{case.case_id}] ({case.category}) "
-                f"supported={case.supported_citations}/{case.total_citations} "
+                f"supported={case.supported_citations}/{case.total_citations - case.judge_errors} "
                 f"uncited={case.uncited_claims}/{case.total_claims} "
                 f"abstentions={case.abstention_sentences}"
             )

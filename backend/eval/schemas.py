@@ -4,7 +4,9 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-CitationVerdict = Literal["supported", "unsupported", "fabricated_pmid", "unretrieved_pmid"]
+CitationVerdict = Literal[
+    "supported", "unsupported", "fabricated_pmid", "unretrieved_pmid", "judge_error"
+]
 
 
 class PatientProfile(BaseModel):
@@ -24,7 +26,7 @@ class PatientProfile(BaseModel):
 
 
 class ExpectedCitationLabel(BaseModel):
-    """Curated manual ground-truth label for one cited sentence and PMID."""
+    """Curated ground-truth label for one cited sentence and PMID."""
 
     sentence_contains: str = Field(..., min_length=1)
     pmid: str = Field(..., pattern=r"^\d+$")
@@ -39,9 +41,12 @@ class EvalCase(BaseModel):
     category: Literal["grounded", "failure_mode"] = "grounded"
     tags: List[str] = Field(default_factory=list)
     patient: PatientProfile
-    retrieved_pmids: List[str] = Field(default_factory=list)
+    # None = retrieval context unknown (check against full corpus);
+    # [] = empty retrieval (any cited PMID is out of context).
+    retrieved_pmids: Optional[List[str]] = None
     answer: str = Field(..., min_length=1)
     expected_labels: List[ExpectedCitationLabel] = Field(default_factory=list)
+    abstract_overrides: Dict[str, str] = Field(default_factory=dict)
     notes: str = ""
 
 
@@ -51,6 +56,7 @@ class JudgeVerdict(BaseModel):
     supported: bool
     score: float = Field(..., ge=0.0, le=1.0)
     rationale: str
+    error: bool = False
 
 
 class CitationCheck(BaseModel):
@@ -78,6 +84,7 @@ class CaseEvaluation(BaseModel):
     uncited_claims: int
     uncited_claim_rate: float
     abstention_sentences: int
+    who_citations: int = 0
     total_citations: int
     valid_corpus_citations: int
     in_context_citations: int
@@ -85,6 +92,7 @@ class CaseEvaluation(BaseModel):
     unsupported_citations: int
     fabricated_citations: int
     unretrieved_citations: int
+    judge_errors: int = 0
     citation_support_rate: Optional[float]
     citation_checks: List[CitationCheck] = Field(default_factory=list)
     uncited_claim_sentences: List[str] = Field(default_factory=list)
@@ -100,8 +108,10 @@ class CategoryMetrics(BaseModel):
     total_claims: int
     uncited_claims: int
     uncited_claim_rate: float
+    who_citations: int = 0
     total_citations: int
     supported_citations: int
+    judge_errors: int = 0
     citation_support_rate: Optional[float]
 
 
@@ -115,6 +125,7 @@ class EvaluationSummary(BaseModel):
     uncited_claims: int
     uncited_claim_rate: float
     abstention_sentences: int
+    who_citations: int = 0
     total_citations: int
     valid_corpus_citations: int
     in_context_citations: int
@@ -122,6 +133,7 @@ class EvaluationSummary(BaseModel):
     unsupported_citations: int
     fabricated_citations: int
     unretrieved_citations: int
+    judge_errors: int = 0
     citation_support_rate: Optional[float]
     valid_corpus_citation_rate: Optional[float]
     in_context_citation_rate: Optional[float]

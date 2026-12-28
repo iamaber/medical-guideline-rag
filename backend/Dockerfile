@@ -40,14 +40,17 @@ COPY --chown=appuser:appuser src/ src/
 COPY --chown=appuser:appuser templates/ templates/
 COPY --chown=appuser:appuser pyproject.toml uv.lock ./
 
-# Set environment variables (aligned with root Dockerfile)
+# Set environment variables (aligned with root Dockerfile; TRUSTED_PROXIES stays
+# empty by default for standalone deployments so LAN/gateway clients cannot forge
+# X-Forwarded-For — set TRUSTED_PROXIES="127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
+# only when running behind a trusted reverse proxy).
 ENV PATH="/app/.venv/bin:$PATH" \
     HOME=/home/appuser \
     HF_HOME=/home/appuser/.cache/huggingface \
     PYTHONUNBUFFERED=1 \
     OMP_NUM_THREADS=2 \
     TOKENIZERS_PARALLELISM=false \
-    TRUSTED_PROXIES="127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
+    TRUSTED_PROXIES=""
 
 USER appuser
 

@@ -7,12 +7,13 @@
 # LFS rules and prepending hf-space/README.header.md to README.md.
 #
 # Usage:
-#   ./hf-space/sync.sh [--dry-run] [SPACE_ID]
+#   ./hf-space/sync.sh [--dry-run] [--allow-non-main] [SPACE_ID]
 
 set -euo pipefail
 
 DRY_RUN=false
-SPACE_ID="iamaber/medical-guideline-rag"
+ALLOW_NON_MAIN=false
+SPACE_ID=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -20,18 +21,39 @@ while [[ $# -gt 0 ]]; do
       DRY_RUN=true
       shift
       ;;
+    --allow-non-main)
+      ALLOW_NON_MAIN=true
+      shift
+      ;;
     -h|--help)
       sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
+    -*)
+      echo "Error: unknown option: $1" >&2
+      exit 2
+      ;;
     *)
+      if [[ -n "$SPACE_ID" ]]; then
+        echo "Error: unexpected extra argument: $1" >&2
+        exit 2
+      fi
       SPACE_ID="$1"
       shift
       ;;
   esac
 done
 
+SPACE_ID="${SPACE_ID:-iamaber/medical-guideline-rag}"
+
 REPO_ROOT="$(git rev-parse --show-toplevel)"
+CURRENT_BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)"
+COMMIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+
+if [[ "$DRY_RUN" != "true" && "$ALLOW_NON_MAIN" != "true" && "$CURRENT_BRANCH" != "main" ]]; then
+  echo "Error: refusing to deploy non-main branch '$CURRENT_BRANCH' (pass --allow-non-main to override)." >&2
+  exit 1
+fi
 
 STAGING_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGING_DIR"' EXIT
@@ -60,8 +82,12 @@ mv "$STAGING_DIR/README.md.tmp" "$STAGING_DIR/README.md"
 rm -f "$STAGING_DIR/AGENTS.md" "$STAGING_DIR/backend/AGENTS.md"
 
 if [[ "$DRY_RUN" == "true" ]]; then
+  STAGED_COUNT="$(find "$STAGING_DIR" -type f | wc -l | tr -d ' ')"
   echo "Dry run complete for Space: $SPACE_ID"
-  echo "Staged directory: $STAGING_DIR"
+  echo "Source: branch=$CURRENT_BRANCH commit=$COMMIT_SHA staged_files=$STAGED_COUNT"
+  if [[ "$CURRENT_BRANCH" != "main" ]]; then
+    echo "Note: live uploads from '$CURRENT_BRANCH' require --allow-non-main."
+  fi
   echo "First 6 lines of staged README.md:"
   head -n 6 "$STAGING_DIR/README.md"
   echo "Checking for orphaned AGENTS.md files:"
@@ -69,7 +95,7 @@ if [[ "$DRY_RUN" == "true" ]]; then
     echo "ERROR: orphaned AGENTS.md found in staging dir" >&2
     exit 1
   fi
-  echo "OK (none found)"
+  echo "OK (none found; remote sync runs locally in dry-run without contacting HF Hub)"
   exit 0
 fi
 
@@ -80,7 +106,6 @@ if ! hf download "$SPACE_ID" .gitattributes --repo-type space --local-dir "$STAG
   exit 1
 fi
 
-COMMIT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 hf upload "$SPACE_ID" "$STAGING_DIR" . \
   --repo-type space \
   --delete "*" \

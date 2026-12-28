@@ -82,3 +82,21 @@ def test_reload_database_rebuilds_normalized_lookup_index(tmp_path):
     assert lookup.find_drug_url("Napa Extra") == "https://example.test/napa-v2"
     assert lookup.find_drug_url("comet 500") == "https://example.test/comet-500"
     assert lookup.find_drug_url("comet") == "https://example.test/comet-500"
+
+
+def test_reload_database_preserves_existing_data_on_corrupt_file(tmp_path):
+    db_path = tmp_path / "medex_URL.json"
+    db_path.write_text(
+        json.dumps(
+            {"brands": [{"brand_name": "Napa-Extra", "brand_url": "https://example.test/napa"}]}
+        ),
+        encoding="utf-8",
+    )
+    lookup = DrugLookup(db_path=str(db_path))
+    assert lookup.find_drug_url("Napa Extra") == "https://example.test/napa"
+
+    db_path.write_text("{corrupt json", encoding="utf-8")
+
+    assert lookup.reload_database() is False
+    assert lookup.find_drug_url("Napa Extra") == "https://example.test/napa"
+    assert lookup.search_drugs("napa") == ["Napa-extra"]

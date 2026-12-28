@@ -26,7 +26,7 @@ When the evidence is silent, the answer says so: "specific pharmacokinetic inter
 
 ## Limitations
 
-- Not clinically validated. The offline benchmark in `backend/eval/` measures PMID citation grounding and uncited claim rate, not clinical accuracy.
+- Not clinically validated. The offline harness in `backend/eval/` validates `[PMID:…]` citation grounding and uncited claim rate on synthetic curated fixtures; it does not measure live answer accuracy or clinical safety.
 - The interaction checker knows 5 pairs among 11 drugs. "No known interactions" means the pair is not in that list, not that it is safe.
 - Brand mapping covers Bangladeshi brands listed on MedEx as of August 2025.
 - Evidence is a fixed index of PubMed abstracts (not full text) and 8 WHO guidelines. Nothing is searched live.
@@ -73,7 +73,7 @@ Set these in `backend/.env` (see `.env.example` for the rest):
 
 ## Citation faithfulness evaluation
 
-`backend/eval/` provides a reproducible, offline evaluation harness that splits answers into clinical claims and abstentions, verifies `[PMID:…]` citations against the bundled corpus (`backend/data/documents_metadata.json`) and retrieved context, and reports supported citation rate and uncited claim rate.
+`backend/eval/` provides a reproducible, offline evaluation harness that splits saved answers into clinical claims and abstentions, verifies `[PMID:…]` citations against the bundled corpus (`backend/data/documents_metadata.json`) and retrieved context, tracks `[WHO:…]` citations separately, and reports supported citation rate and uncited claim rate.
 
 ```bash
 cd backend
@@ -83,11 +83,11 @@ uv run python -m eval.run_eval --verbose       # per-case breakdown and flagged 
 uv run python -m eval.run_eval --judge llm     # optional LLM verifier (uses configured LLM)
 ```
 
-On the bundled 25-case benchmark (`backend/eval/cases.json` — 16 grounded consultations and 9 failure-mode regressions covering fabricated PMIDs, unretrieved corpus PMIDs, unsupported claims, and uncited claims):
+`backend/eval/cases.json` ships 28 **synthetic, curated** fixture cases (not live RAG outputs) to validate the harness and baseline judges:
 
-- **Grounded subset (16 cases):** 38/38 supported citations (100.0%), 0/37 uncited claims (0.0%).
-- **Failure-mode subset (9 cases):** catches 2 fabricated PMIDs, 2 out-of-context PMIDs, 4 unsupported citations, and 8 uncited claims (9/17 supported, 32.0% uncited).
-- **Automated judge baseline:** the deterministic `lexical` judge reaches 55/55 (100.0%) agreement with the curated `manual` labels on this set (see `backend/eval/README.md` for details and limitations).
+- **Grounded fixtures (16 cases):** 39/39 supported citations, 0/38 uncited claims.
+- **Failure-mode fixtures (12 cases):** 2 fabricated PMIDs, 2 out-of-context PMIDs, 4 off-topic unsupported claims, 3 near-miss semantic inversions (negation flip, drug swap, reversed risk direction), and 8 uncited claims (10/21 supported, 27.6% uncited under curated gold labels).
+- **Lexical judge baseline:** catches all fabricated, out-of-context, and off-topic citations, but misses the 3 near-miss semantic inversions — reaching 57/60 (95.0%) agreement with curated gold labels. Note also that `documents_metadata.json` stripped stopwords (including `"not"`) during ingestion; see `backend/eval/README.md` for details and `abstract_overrides` support when evaluating with an NLI or LLM judge.
 
 ## Deploy to Hugging Face
 

@@ -20,6 +20,8 @@ cd frontend && npm install
 NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev    # http://localhost:3000
 ```
 
+Offline data-ingestion scripts under `backend/src/data_collection/` and `backend/src/preprocessing/` require the optional `ingestion` extra: `cd backend && uv sync --extra ingestion`.
+
 ## Checks
 
 CI runs these on every pull request. Run them before you push:

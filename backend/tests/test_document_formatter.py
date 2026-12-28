@@ -67,3 +67,29 @@ def test_relevance_scorer_handles_boundary_and_future_years() -> None:
     }
     assert scorer._calculate_recency_bonus(doc) == pytest.approx(0.1)
     assert scorer._calculate_temporal_weight(doc) == pytest.approx(1.0)
+
+
+def test_relevance_scorer_treats_missing_publication_year_as_neutral() -> None:
+    """WHO guidelines and docs without publication_year stay at neutral 0.5 weight."""
+    who_guideline = {
+        "id": "who-guideline-1",
+        "title": "Self-monitoring of blood pressure during pregnancy",
+        "content": "Guideline recommendation for blood pressure safety monitoring.",
+        "source_type": "who_guideline",
+        "section_type": "guideline",
+        "section_priority": 4,
+    }
+    pubmed_no_year = {
+        "id": "12345_abstract",
+        "title": "Hypertension adherence study",
+        "content": "Adherence improves blood pressure control.",
+        "source_type": "pubmed_article",
+        "publication_year": 0,
+    }
+
+    for year in (2024, 2026, 2032):
+        scorer = MedicalRelevanceScorer(current_year=year)
+        assert scorer._calculate_recency_bonus(who_guideline) == 0.0
+        assert scorer._calculate_temporal_weight(who_guideline) == pytest.approx(0.5)
+        assert scorer._calculate_recency_bonus(pubmed_no_year) == 0.0
+        assert scorer._calculate_temporal_weight(pubmed_no_year) == pytest.approx(0.5)

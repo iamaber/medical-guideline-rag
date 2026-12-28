@@ -353,6 +353,19 @@ class LLMJudge:
     def __init__(self, generate_fn: Optional[Callable[[str, str], str]] = None) -> None:
         self._generate_fn = generate_fn
 
+    def preflight(self) -> None:
+        """Fail fast before evaluation when using the live LLM client without a key."""
+        if self._generate_fn is not None:
+            return
+        from src.services.llm_client import get_llm_client
+
+        client = get_llm_client()
+        if not client.is_available:
+            raise RuntimeError(
+                "LLM judge requested, but no LLM API key is configured. "
+                "Set GROQ_API_KEY (or LLM_API_KEY) or use --judge lexical / --judge manual."
+            )
+
     def _default_generate(self, system_prompt: str, user_prompt: str) -> str:
         from src.services.llm_client import get_llm_client
 
@@ -392,6 +405,7 @@ class LLMJudge:
                 supported=False,
                 score=0.0,
                 rationale=f"LLM judge error: {type(exc).__name__}: {exc}",
+                error=True,
             )
 
         supported = bool(payload["supported"])

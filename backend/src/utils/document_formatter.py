@@ -273,7 +273,7 @@ class MedicalRelevanceScorer:
         if doc.get("source_type") != "pubmed_article":
             return 0.0
 
-        pub_year = doc.get("publication_year", 2000)
+        pub_year = doc.get("publication_year") or 0
         if pub_year > 0:
             span = max(1, self.current_year - 2000)
             recency_score = min(1.0, max(0.0, (pub_year - 2000) / span))
@@ -289,7 +289,7 @@ class MedicalRelevanceScorer:
             "case_studies": 0.8,
         }
 
-        pub_year = doc.get("publication_year", 2000)
+        pub_year = doc.get("publication_year") or 0
         doc_type = self._classify_document_type(doc)
         decay_rate = decay_rates.get(doc_type, 0.5)
 

@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import List, Optional, Sequence
 
+from pydantic import ValidationError
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
@@ -35,6 +37,8 @@ def load_cases(cases_path: Path) -> List[EvalCase]:
     with open(cases_path, "r", encoding="utf-8") as fh:
         payload = json.load(fh)
     raw_cases = payload["cases"] if isinstance(payload, dict) and "cases" in payload else payload
+    if not isinstance(raw_cases, list):
+        raise ValueError("Evaluation cases file must contain a list or {'cases': [...]}")
     return [EvalCase.model_validate(item) for item in raw_cases]
 
 
@@ -45,7 +49,9 @@ def build_judge(name: str, min_overlap: float) -> CitationJudge:
     if name == "manual":
         return ManualLabelJudge()
     if name == "llm":
-        return LLMJudge()
+        judge = LLMJudge()
+        judge.preflight()
+        return judge
     raise ValueError(f"Unsupported judge: {name}")
 
 
@@ -118,18 +124,37 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
-    cases = load_cases(args.cases)
-    if args.category is not None:
-        cases = [case for case in cases if case.category == args.category]
-    corpus = load_corpus(args.metadata)
-    judge = build_judge(args.judge, args.min_overlap)
-
-    summary = evaluate_dataset(cases, corpus, judge)
+    try:
+        cases = load_cases(args.cases)
+        if args.category is not None:
+            cases = [case for case in cases if case.category == args.category]
+        if not cases:
+            raise ValueError("No evaluation cases matched the given inputs/filters.")
+        corpus = load_corpus(args.metadata)
+        judge = build_judge(args.judge, args.min_overlap)
+        summary = evaluate_dataset(cases, corpus, judge)
+    except (
+        FileNotFoundError,
+        OSError,
+        json.JSONDecodeError,
+        ValidationError,
+        ValueError,
+        RuntimeError,
+    ) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
     if args.as_json:
         print(summary.model_dump_json(indent=2))
     else:
         print(format_report(summary, verbose=args.verbose))
+
+    if summary.judge_errors > 0:
+        print(
+            f"Error: {summary.judge_errors} citation(s) failed due to judge errors.",
+            file=sys.stderr,
+        )
+        return 2
 
     failed = False
     if args.min_support_rate is not None and (
