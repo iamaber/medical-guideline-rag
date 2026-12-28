@@ -5,6 +5,7 @@ This module handles the formatting of different document types
 """
 
 import logging
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -210,8 +211,13 @@ class DocumentFormatter:
 class MedicalRelevanceScorer:
     """Calculates medical relevance scores for search results."""
 
-    def __init__(self, current_year: int = 2024):
-        self.current_year = current_year
+    def __init__(self, current_year: Optional[int] = None) -> None:
+        self._current_year = current_year
+
+    @property
+    def current_year(self) -> int:
+        """Return the configured reference year or the current calendar year."""
+        return self._current_year if self._current_year is not None else datetime.now().year
 
     def calculate_score(
         self,
@@ -269,7 +275,8 @@ class MedicalRelevanceScorer:
 
         pub_year = doc.get("publication_year", 2000)
         if pub_year > 0:
-            recency_score = max(0, (pub_year - 2000) / (self.current_year - 2000))
+            span = max(1, self.current_year - 2000)
+            recency_score = min(1.0, max(0.0, (pub_year - 2000) / span))
             return recency_score * 0.1
         return 0.0
 
@@ -287,7 +294,7 @@ class MedicalRelevanceScorer:
         decay_rate = decay_rates.get(doc_type, 0.5)
 
         if pub_year > 0:
-            years_old = self.current_year - pub_year
+            years_old = max(0, self.current_year - pub_year)
             return max(0.1, 1 - (years_old * decay_rate / 20))
         return 0.5
 

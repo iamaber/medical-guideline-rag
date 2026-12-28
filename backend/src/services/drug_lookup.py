@@ -22,9 +22,7 @@ class DrugLookup:
         """
         self.db_path = Path(db_path) if db_path else Paths.DRUG_DB_PATH
         self.drug_db: Dict[str, str] = self._load_drug_db()
-        self._normalized_db: Dict[str, str] = {
-            self._normalize(name): url for name, url in self.drug_db.items()
-        }
+        self._normalized_db: Dict[str, str] = self._build_normalized_db(self.drug_db)
 
     def _load_drug_db(self) -> Dict[str, str]:
         """Load the drug database from JSON file.
@@ -150,6 +148,11 @@ class DrugLookup:
             " ".join(word.capitalize() for word in name.split()) for name in self.drug_db.keys()
         ]
 
+    @classmethod
+    def _build_normalized_db(cls, drug_db: Dict[str, str]) -> Dict[str, str]:
+        """Build the normalized lookup index from a raw drug database mapping."""
+        return {cls._normalize(name): url for name, url in drug_db.items()}
+
     def reload_database(self) -> bool:
         """Reload the drug database from disk.
 
@@ -157,7 +160,10 @@ class DrugLookup:
             True if successful, False otherwise.
         """
         try:
-            self.drug_db = self._load_drug_db()
+            drug_db = self._load_drug_db()
+            normalized_db = self._build_normalized_db(drug_db)
+            self.drug_db = drug_db
+            self._normalized_db = normalized_db
             return True
         except Exception as e:
             logger.error(f"Failed to reload drug database: {e}")
