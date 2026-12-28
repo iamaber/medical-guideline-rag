@@ -1,10 +1,4 @@
-"""CLI runner for the citation-faithfulness evaluation harness.
-
-Usage (from backend/):
-    uv run python -m eval.run_eval
-    uv run python -m eval.run_eval --judge manual --verbose
-    uv run python -m eval.run_eval --judge lexical --json
-"""
+"""CLI runner for the citation-faithfulness evaluation harness."""
 
 import argparse
 import json
@@ -33,17 +27,15 @@ DEFAULT_METADATA_PATH = BACKEND_DIR / "data" / "documents_metadata.json"
 
 
 def load_cases(cases_path: Path) -> List[EvalCase]:
-    """Load and validate evaluation cases from a JSON file."""
     with open(cases_path, "r", encoding="utf-8") as fh:
         payload = json.load(fh)
-    raw_cases = payload["cases"] if isinstance(payload, dict) and "cases" in payload else payload
-    if not isinstance(raw_cases, list):
+    raw = payload["cases"] if isinstance(payload, dict) and "cases" in payload else payload
+    if not isinstance(raw, list):
         raise ValueError("Evaluation cases file must contain a list or {'cases': [...]}")
-    return [EvalCase.model_validate(item) for item in raw_cases]
+    return [EvalCase.model_validate(item) for item in raw]
 
 
 def build_judge(name: str, min_overlap: float) -> CitationJudge:
-    """Construct the requested citation judge."""
     if name == "lexical":
         return LexicalOverlapJudge(min_overlap=min_overlap)
     if name == "manual":
@@ -66,59 +58,15 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Evaluate PMID citation faithfulness and uncited claim rate."
     )
-    parser.add_argument(
-        "--cases",
-        type=Path,
-        default=DEFAULT_CASES_PATH,
-        help="Path to the JSON evaluation cases file.",
-    )
-    parser.add_argument(
-        "--metadata",
-        type=Path,
-        default=DEFAULT_METADATA_PATH,
-        help="Path to documents_metadata.json containing indexed PubMed abstracts.",
-    )
-    parser.add_argument(
-        "--judge",
-        choices=("lexical", "manual", "llm"),
-        default="lexical",
-        help="Citation support judge to run (default: lexical).",
-    )
-    parser.add_argument(
-        "--min-overlap",
-        type=_unit_interval,
-        default=0.35,
-        help="Minimum content-token overlap ratio for the lexical judge (default: 0.35).",
-    )
-    parser.add_argument(
-        "--category",
-        choices=("grounded", "failure_mode"),
-        default=None,
-        help="Optional subset filter by case category.",
-    )
-    parser.add_argument(
-        "--json",
-        action="store_true",
-        dest="as_json",
-        help="Emit the full EvaluationSummary as JSON.",
-    )
-    parser.add_argument(
-        "--verbose",
-        action="store_true",
-        help="Include per-case breakdowns and flagged citations/uncited claims.",
-    )
-    parser.add_argument(
-        "--min-support-rate",
-        type=_unit_interval,
-        default=None,
-        help="Optional minimum citation support rate threshold (0.0-1.0); exits 1 if breached.",
-    )
-    parser.add_argument(
-        "--max-uncited-rate",
-        type=_unit_interval,
-        default=None,
-        help="Optional maximum uncited claim rate threshold (0.0-1.0); exits 1 if breached.",
-    )
+    parser.add_argument("--cases", type=Path, default=DEFAULT_CASES_PATH)
+    parser.add_argument("--metadata", type=Path, default=DEFAULT_METADATA_PATH)
+    parser.add_argument("--judge", choices=("lexical", "manual", "llm"), default="lexical")
+    parser.add_argument("--min-overlap", type=_unit_interval, default=0.35)
+    parser.add_argument("--category", choices=("grounded", "failure_mode"), default=None)
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--min-support-rate", type=_unit_interval, default=None)
+    parser.add_argument("--max-uncited-rate", type=_unit_interval, default=None)
     return parser.parse_args(argv)
 
 
@@ -144,10 +92,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
-    if args.as_json:
-        print(summary.model_dump_json(indent=2))
-    else:
-        print(format_report(summary, verbose=args.verbose))
+    print(
+        summary.model_dump_json(indent=2)
+        if args.as_json
+        else format_report(summary, verbose=args.verbose)
+    )
 
     if summary.judge_errors > 0:
         print(
@@ -156,15 +105,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 2
 
-    failed = False
-    if args.min_support_rate is not None and (
+    breached_support = args.min_support_rate is not None and (
         summary.citation_support_rate is None
         or summary.citation_support_rate < args.min_support_rate
-    ):
-        failed = True
-    if args.max_uncited_rate is not None and summary.uncited_claim_rate > args.max_uncited_rate:
-        failed = True
-    return 1 if failed else 0
+    )
+    breached_uncited = (
+        args.max_uncited_rate is not None and summary.uncited_claim_rate > args.max_uncited_rate
+    )
+    return 1 if (breached_support or breached_uncited) else 0
 
 
 if __name__ == "__main__":
