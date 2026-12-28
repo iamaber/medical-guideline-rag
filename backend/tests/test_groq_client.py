@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, AsyncIterator, Dict, Optional
 
@@ -9,6 +10,7 @@ import pytest
 from groq import AsyncGroq
 from pydantic_ai.models.groq import GroqModel
 
+from config.settings import Settings
 from src.models.llm_config import LLMProvider, LLMSettings
 from src.services import llm_client as llm_module
 from src.services.llm_client import (
@@ -360,3 +362,42 @@ async def test_empty_fallback_model_disables_the_second_attempt(
     assert not generation.from_llm
     assert "rate limit or quota" in generation.text
     assert len(transport.requests) == 1
+
+
+def test_env_example_quickstart_works_with_groq_api_key_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Copying backend/.env.example to .env and setting only GROQ_API_KEY works."""
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+
+    env_example = Path(__file__).resolve().parent.parent / ".env.example"
+    raw = env_example.read_text(encoding="utf-8")
+
+    # Unmodified .env.example starts cleanly in degraded mode with no placeholder key.
+    degraded_llm = LLMSettings(_env_file=env_example)
+    assert degraded_llm.llm_provider == LLMProvider.GROQ
+    assert degraded_llm.llm_model == "qwen/qwen3.8-27b"
+    assert degraded_llm.llm_api_key is None
+    assert degraded_llm.get_api_key_for_provider() is None
+    assert UnifiedLLMClient(degraded_llm).is_available is False
+
+    # Filling in only GROQ_API_KEY configures Groq without any placeholder overrides.
+    assert "\nGROQ_API_KEY=\n" in raw
+    copied_env = tmp_path / ".env"
+    copied_env.write_text(
+        raw.replace("\nGROQ_API_KEY=\n", "\nGROQ_API_KEY=quickstart-groq-key\n", 1),
+        encoding="utf-8",
+    )
+
+    llm_config = LLMSettings(_env_file=copied_env)
+    app_config = Settings(_env_file=copied_env)
+    client = UnifiedLLMClient(llm_config)
+
+    assert llm_config.llm_provider == LLMProvider.GROQ
+    assert llm_config.llm_model == "qwen/qwen3.8-27b"
+    assert llm_config.get_api_key_for_provider() == "quickstart-groq-key"
+    assert client.is_available is True
+    assert isinstance(client.model, GroqModel)
+    assert app_config.jina_api_key is None
+    assert app_config.ncbi_api_key is None
