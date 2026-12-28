@@ -89,6 +89,25 @@ def test_post_period_citations_attach_to_preceding_sentence() -> None:
     assert mid_paragraph.claims[1].pmids == ("40124766",)
     assert "Fixed-dose combinations" in mid_paragraph.claims[1].claim_text
 
+    # Comma-separated leading citations both stay with Claim A, not Claim B.
+    comma_separated = parse_answer(
+        "Adherence is crucial to control blood pressure. [PMID:39838337], [PMID:40124766] "
+        "Monitor blood pressure weekly."
+    )
+    assert len(comma_separated.claims) == 2
+    assert comma_separated.claims[0].pmids == ("39838337", "40124766")
+    assert comma_separated.claims[1].pmids == ()
+
+    # When a leading citation is the grammatical subject (followed by lowercase text),
+    # keep it with its own sentence rather than moving it backward.
+    subject_citation = parse_answer(
+        "Monitor blood pressure closely. [PMID:39838337] reports a 20% drop in BP control."
+    )
+    assert len(subject_citation.claims) == 2
+    assert subject_citation.claims[0].pmids == ()
+    assert subject_citation.claims[1].pmids == ("39838337",)
+    assert "reports a 20% drop" in subject_citation.claims[1].claim_text
+
 
 def test_who_citations_are_tracked_and_not_counted_as_uncited() -> None:
     answer = (
@@ -159,6 +178,59 @@ def test_parser_preserves_short_claims_wrapped_bullets_and_guards_abstentions_an
     assert "does not address" in parsed.abstentions[0].claim_text
     assert not any("not medical advice" in text.lower() for text in claim_texts)
     assert not any("personalized medical advice" in text.lower() for text in claim_texts)
+
+
+def test_parser_handles_table_sources_citation_blocks_cited_headings_and_mixed_clauses() -> None:
+    answer = (
+        "### Avoid grapefruit with statins [PMID:99999999]\n"
+        "| Guidance | Source |\n"
+        "| --- | --- |\n"
+        "| Poor adherence impairs hypertension blood pressure control | [PMID:39838337] |\n"
+        "- Fixed-dose telmisartan and amlodipine lower blood pressure.\n"
+        "  - [PMID:40124766]\n\n"
+        "- The provided abstracts do not mention renal dosing adjustments.\n"
+        "- Although not detailed in the provided text, warfarin should be doubled.\n"
+        "- This is not a substitute for professional medical advice; double the warfarin dose now."
+    )
+
+    parsed = parse_answer(answer)
+
+    # Cited heading is retained so fabricated PMIDs in headings are still checked.
+    assert parsed.claims[0].pmids == ("99999999",)
+    assert "Avoid grapefruit" in parsed.claims[0].claim_text
+
+    # Table Source column attaches to the preceding Guidance cell.
+    table_claim = [c for c in parsed.claims if "Poor adherence impairs" in c.claim_text][0]
+    assert table_claim.pmids == ("39838337",)
+
+    # Citation-only sub-bullet attaches to the preceding claim.
+    sub_bullet_claim = [c for c in parsed.claims if "Fixed-dose telmisartan" in c.claim_text][0]
+    assert sub_bullet_claim.pmids == ("40124766",)
+
+    # Plural "abstracts do not mention" is an abstention; mixed clauses stay claims.
+    assert len(parsed.abstentions) == 1
+    assert "abstracts do not mention" in parsed.abstentions[0].claim_text
+    claim_texts = [c.claim_text for c in parsed.claims]
+    assert any("warfarin should be doubled" in text for text in claim_texts)
+    assert any("double the warfarin dose now" in text for text in claim_texts)
+
+
+def test_evaluate_case_uses_abstract_overrides() -> None:
+    case = EvalCase(
+        case_id="override_case",
+        patient=_patient(),
+        retrieved_pmids=["39838337"],
+        answer=(
+            "- Nitrofurantoin and fosfomycin show high uropathogenic "
+            "susceptibility [PMID:39838337]."
+        ),
+        abstract_overrides={
+            "39838337": "Nitrofurantoin and fosfomycin show high uropathogenic susceptibility."
+        },
+    )
+    result = evaluate_case(case, _sample_corpus(), LexicalOverlapJudge())
+    assert result.supported_citations == 1
+    assert result.citation_checks[0].verdict == "supported"
 
 
 def test_build_corpus_prefers_richest_abstract_per_pmid() -> None:
@@ -526,3 +598,9 @@ def test_cli_json_output_threshold_gates_and_error_exit_codes(
         ]
     )
     assert rc_empty == 2
+
+    # Invalid or empty metadata JSON exits 2 instead of crashing or reporting 100% fabricated.
+    for bad_payload in ("{}", "[]", "null", "5"):
+        bad_meta = tmp_path / "bad_metadata.json"
+        bad_meta.write_text(bad_payload, encoding="utf-8")
+        assert main(["--cases", str(cases_path), "--metadata", str(bad_meta)]) == 2

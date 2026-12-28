@@ -64,4 +64,9 @@ def load_corpus(metadata_path: Path) -> Dict[str, ArticleRecord]:
     """Load the PubMed corpus from a JSON metadata file."""
     with open(metadata_path, "r", encoding="utf-8") as fh:
         records = json.load(fh)
-    return build_corpus(records)
+    if not isinstance(records, list):
+        raise ValueError(f"Metadata file must contain a JSON list of records: {metadata_path}")
+    corpus = build_corpus(records)
+    if not corpus:
+        raise ValueError(f"No PubMed articles with PMIDs found in metadata file: {metadata_path}")
+    return corpus

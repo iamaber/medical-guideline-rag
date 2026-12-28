@@ -51,7 +51,11 @@ _SENTENCE_BOUNDARY_RE = re.compile(r"([.!?][*_\"')\]]*)\s+(?=[A-Z0-9\[(*_\"'])")
 _DISCLAIMER_PATTERNS = (
     re.compile(r"^for education(?:al)?(?: purposes)? only[.!]?$", re.IGNORECASE),
     re.compile(r"^this is not medical advice[.!]?$", re.IGNORECASE),
-    re.compile(r"\bnot a substitute for professional medical advice\b", re.IGNORECASE),
+    re.compile(
+        r"^(?:this\s+(?:information|guidance|advice|tool|response)\s+is\s+)?"
+        r"not a substitute for professional medical advice[.!]?$",
+        re.IGNORECASE,
+    ),
     re.compile(
         r"^(?:always\s+)?consult\s+(?:a|your)\s+"
         r"(?:doctor|physician|pharmacist|healthcare\s+provider)"
@@ -74,7 +78,7 @@ _ABSTENTION_PATTERNS = (
     ),
     re.compile(r"\bno\s+matching\s+literature\s+was\s+retrieved\b", re.IGNORECASE),
     re.compile(
-        r"\b(?:provided|supplied)\s+(?:context|evidence|abstracts?|text)\s+does\s+not\s+"
+        r"\b(?:provided|supplied)\s+(?:context|evidence|abstracts?|text)\s+(?:does|do)\s+not\s+"
         r"(?:cover|specify|mention|include|provide|contain|address)\b",
         re.IGNORECASE,
     ),
@@ -82,10 +86,14 @@ _ABSTENTION_PATTERNS = (
     re.compile(r"\bno\s+evidence\s+in\s+the\s+(?:provided|supplied)\b", re.IGNORECASE),
 )
 
-# If an abstention phrase is followed by a contrastive clinical clause ("...not detailed
-# in the provided text, but double the warfarin dose"), treat the sentence as a claim.
+# If an abstention phrase is combined with a second clause (contrastive conjunction,
+# leading "Although/While", dash continuation, or ", and <directive>"), treat it as a claim.
 _CONTRASTIVE_CONTINUATION_RE = re.compile(
-    r"[,;]\s*(?:but|however|instead|yet|although)\s+\S+",
+    r"^\s*(?:although|while|though)\b"
+    r"|[,;]\s*(?:but|however|instead|yet|although|so|while)\s+\S+"
+    r"|[,;]\s*and\s+(?:you\s+should|patients?\s+should|"
+    r"take|stop|avoid|double|start|monitor|use|give|administer)\b"
+    r"|\s+(?:—|--)\s+\S+",
     re.IGNORECASE,
 )
 
@@ -170,14 +178,14 @@ def _attach_post_period_citations(parts: List[str]) -> List[str]:
         if not candidate:
             continue
         if merged:
-            normalized_prefix = _MARKDOWN_PMID_LINK_RE.sub(r"[\1]", candidate)
-            lead_match = _LEADING_CITATION_RE.match(normalized_prefix)
-            if lead_match:
-                # Re-match against original candidate to preserve raw markdown links.
-                raw_lead = _extract_leading_citation_span(candidate)
-                if raw_lead:
+            raw_lead = _extract_leading_citation_span(candidate)
+            if raw_lead:
+                remainder = candidate[len(raw_lead) :].lstrip(" \t,;")
+                # If lowercase prose immediately follows (e.g. "[PMID:1] reports a 20% drop"),
+                # the citation is the grammatical subject of this new sentence, not a suffix
+                # to the preceding sentence.
+                if not remainder or not remainder[0].islower():
                     merged[-1] = f"{merged[-1]} {raw_lead}".strip()
-                    remainder = candidate[len(raw_lead) :].lstrip(" \t")
                     if remainder:
                         merged.append(remainder)
                     continue
@@ -186,13 +194,19 @@ def _attach_post_period_citations(parts: List[str]) -> List[str]:
 
 
 def _extract_leading_citation_span(text: str) -> str:
-    """Extract one or more leading citation tokens from the start of text."""
+    """Extract one or more leading citation tokens (optionally comma/semicolon separated)."""
     pos = 0
     length = len(text)
+    matched_any = False
     while pos < length:
-        while pos < length and text[pos].isspace():
-            pos += 1
-        sub = text[pos:]
+        scan = pos
+        if matched_any:
+            while scan < length and text[scan] in " \t,;":
+                scan += 1
+        else:
+            while scan < length and text[scan].isspace():
+                scan += 1
+        sub = text[scan:]
         # Match markdown-linked PMID wrapped in outer brackets: [[PMID:123](url)]
         linked_outer = re.match(
             r"^\[\[\s*PMIDs?[:\s]+\d+\s*\]\(https?://pubmed\.ncbi\.nlm\.nih\.gov/\d+/?\)\]",
@@ -200,18 +214,21 @@ def _extract_leading_citation_span(text: str) -> str:
             re.IGNORECASE,
         )
         if linked_outer:
-            pos += linked_outer.end()
+            pos = scan + linked_outer.end()
+            matched_any = True
             continue
         linked = _MARKDOWN_PMID_LINK_RE.match(sub)
         if linked:
-            pos += linked.end()
+            pos = scan + linked.end()
+            matched_any = True
             continue
         lead = _LEADING_CITATION_RE.match(sub)
         if lead:
-            pos += lead.end()
+            pos = scan + lead.end()
+            matched_any = True
             continue
         break
-    return text[:pos].strip()
+    return text[:pos].strip() if matched_any else ""
 
 
 def _split_block_into_sentences(block: str) -> List[str]:
@@ -277,25 +294,37 @@ def parse_answer(answer: str) -> ParsedAnswer:
         if not line:
             _flush_active()
             continue
-        if (
-            _HEADING_RE.match(line)
-            or _TABLE_DIVIDER_RE.match(line)
-            or _HORIZONTAL_RULE_RE.match(line)
-        ):
+        if _HEADING_RE.match(line):
+            _flush_active()
+            heading_body = _HEADING_RE.sub("", line).strip()
+            if heading_body and (
+                extract_pmids(heading_body) or extract_who_citations(heading_body)
+            ):
+                blocks.append(heading_body)
+            continue
+        if _TABLE_DIVIDER_RE.match(line) or _HORIZONTAL_RULE_RE.match(line):
             _flush_active()
             continue
 
         # Markdown table row: skip header rows immediately preceding a table divider,
-        # and treat body cells individually.
+        # attach citation-only cells (e.g. a "Source" column) to the preceding cell,
+        # and treat remaining body cells individually.
         if _is_table_row(line):
             _flush_active()
             next_line = raw_lines[idx + 1].strip() if idx + 1 < len(raw_lines) else ""
             if _TABLE_DIVIDER_RE.match(next_line):
                 continue
             cells = [cell.strip() for cell in line.strip("|").split("|")]
+            row_blocks: List[str] = []
             for cell in cells:
-                if cell:
-                    blocks.append(cell)
+                if not cell:
+                    continue
+                cell_has_cit = bool(extract_pmids(cell) or extract_who_citations(cell))
+                if cell_has_cit and not strip_citations(cell) and row_blocks:
+                    row_blocks[-1] = f"{row_blocks[-1]} {cell}".strip()
+                else:
+                    row_blocks.append(cell)
+            blocks.extend(row_blocks)
             continue
 
         if _LIST_PREFIX_RE.match(line):
@@ -320,6 +349,21 @@ def parse_answer(answer: str) -> ParsedAnswer:
             if not has_citation and _is_structural_or_trivial(claim_text):
                 continue
             if not has_citation and _is_disclaimer(claim_text):
+                continue
+
+            # Attach standalone citation-only blocks (e.g. citation-only sub-bullets or
+            # citations placed after a blank line) to the preceding claim.
+            if has_citation and not claim_text and claims:
+                prev = claims[-1]
+                merged_pmids = tuple(dict.fromkeys((*prev.pmids, *pmids)))
+                merged_who = tuple(dict.fromkeys((*prev.who_citations, *who_citations)))
+                claims[-1] = ParsedSentence(
+                    raw=f"{prev.raw} {sentence}".strip(),
+                    claim_text=prev.claim_text,
+                    pmids=merged_pmids,
+                    who_citations=merged_who,
+                    is_abstention=False,
+                )
                 continue
 
             is_abstention = (not has_citation) and _is_abstention(claim_text)
