@@ -26,7 +26,7 @@ When the evidence is silent, the answer says so: "specific pharmacokinetic inter
 
 ## Limitations
 
-- Not clinically validated. No evaluation set measures answer accuracy yet.
+- Not clinically validated. The offline harness in `backend/eval/` validates `[PMID:…]` citation grounding and uncited claim rate on synthetic curated fixtures; it does not measure live answer accuracy or clinical safety.
 - The interaction checker knows 5 pairs among 11 drugs. "No known interactions" means the pair is not in that list, not that it is safe.
 - Brand mapping covers Bangladeshi brands listed on MedEx as of August 2025.
 - Evidence is a fixed index of PubMed abstracts (not full text) and 8 WHO guidelines. Nothing is searched live.
@@ -71,13 +71,31 @@ Set these in `backend/.env` (see `.env.example` for the rest):
 | `RATE_LIMIT_PER_MINUTE` | Per-client request limit (default 20). |
 | `CORS_ALLOW_ORIGINS` | Allowed browser origins (default `http://localhost:3000`). |
 
-## Deploy to Hugging Face
+## Citation faithfulness evaluation
 
-The root `Dockerfile` builds a Docker Space that serves the UI and API on port 7860. Set `GROQ_API_KEY` as a Space secret, never as a public variable. The Space's configuration lives in `hf-space/README.header.md` so it stays off GitHub; the Space's `README.md` is that header followed by this file:
+`backend/eval/` provides a reproducible, offline evaluation harness that splits saved answers into clinical claims and abstentions, verifies `[PMID:…]` citations against the bundled corpus (`backend/data/documents_metadata.json`) and retrieved context, tracks `[WHO:…]` citations separately, and reports supported citation rate and uncited claim rate.
 
 ```bash
-cat hf-space/README.header.md README.md > /tmp/space-README.md
-hf upload iamaber/medical-guideline-rag /tmp/space-README.md README.md --repo-type space
+cd backend
+uv run python -m eval.run_eval                 # offline lexical judge (default, no API key)
+uv run python -m eval.run_eval --judge manual  # curated gold labels in eval/cases.json
+uv run python -m eval.run_eval --verbose       # per-case breakdown and flagged issues
+uv run python -m eval.run_eval --judge llm     # optional LLM verifier (uses configured LLM)
+```
+
+`backend/eval/cases.json` ships 28 **synthetic, curated** fixture cases (not live RAG outputs) to validate the harness and baseline judges:
+
+- **Grounded fixtures (16 cases):** 39/39 supported citations, 0/38 uncited claims.
+- **Failure-mode fixtures (12 cases):** 2 fabricated PMIDs, 2 out-of-context PMIDs, 4 off-topic unsupported claims, 3 near-miss semantic inversions (negation flip, drug swap, reversed risk direction), and 8 uncited claims (10/21 supported, 27.6% uncited under curated gold labels).
+- **Lexical judge baseline:** catches all fabricated, out-of-context, and off-topic citations, but misses the 3 near-miss semantic inversions — reaching 57/60 (95.0%) agreement with curated gold labels. Note also that `documents_metadata.json` stripped stopwords (including `"not"`) during ingestion; see `backend/eval/README.md` for details and `abstract_overrides` support when evaluating with an NLI or LLM judge.
+
+## Deploy to Hugging Face
+
+The root `Dockerfile` builds a Docker Space that serves the UI and API on port 7860. Set `GROQ_API_KEY` as a Space secret, never as a public variable. The Space's configuration lives in `hf-space/README.header.md` so it stays off GitHub; use `hf-space/sync.sh` to upload a clean `git archive HEAD` snapshot with the combined `README.md` and `--delete "*"` so deleted files (such as orphaned `AGENTS.md` files) are stripped from the Space while preserving `.gitattributes`:
+
+```bash
+./hf-space/sync.sh --dry-run
+./hf-space/sync.sh iamaber/medical-guideline-rag
 ```
 
 ## API
@@ -98,10 +116,11 @@ curl -X POST localhost:8000/advise -H 'content-type: application/json' -d '{
 
 ## Contributing
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). The main open problem is [measuring citation faithfulness (#16)](https://github.com/iamaber/medical-guideline-rag/issues/16). Questions go in [Discussions](https://github.com/iamaber/medical-guideline-rag/discussions). Changes to medical content need a cited source. CI runs:
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). You can expand the [citation faithfulness evaluation set](backend/eval/README.md) with new cases or stronger NLI/LLM judges, or open ideas in [Discussions](https://github.com/iamaber/medical-guideline-rag/discussions). Changes to medical content need a cited source. CI runs:
 
 ```bash
-cd backend && uv run pytest && uv run black --check . && uv run isort --check-only . && uv run flake8
+cd backend && uv run pytest && uv run black --check app config eval src tests \
+  && uv run isort --check-only app config eval src tests && uv run flake8 app config eval src tests
 cd frontend && npm run lint && npm run type-check
 ```
 

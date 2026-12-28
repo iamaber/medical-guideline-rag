@@ -1,0 +1,792 @@
+{
+  "version": "1.1",
+  "description": "Synthetic curated 28-case citation faithfulness benchmark grounded in backend/data/documents_metadata.json (validates the eval harness and baselines automated judges; not live RAG system outputs).",
+  "cases": [
+    {
+      "case_id": "case_01",
+      "category": "grounded",
+      "tags": ["hypertension", "diabetes", "adherence", "abstention"],
+      "patient": {
+        "age": 58,
+        "gender": "M",
+        "meds": ["Comet 500", "Amdocal 5"],
+        "schedule": ["1+0+1", "1+0+0"],
+        "conditions": ["type 2 diabetes", "hypertension"]
+      },
+      "retrieved_pmids": ["39838337"],
+      "answer": "## Medication-Specific Guidance\n- Adherence to antihypertensive medication is crucial to control blood pressure and improve hypertension management outcomes [PMID:39838337].\n- Poor medication adherence in Bangladesh represents a major challenge to effective hypertension management, and managing multiple medications contributes to poor adherence in uncontrolled hypertension [PMID:39838337].\n- Specific pharmacokinetic interaction data between amlodipine and metformin is not detailed in the provided text.\n\n**For education only. This is not medical advice.**",
+      "expected_labels": [
+        {
+          "sentence_contains": "Adherence to antihypertensive medication",
+          "pmid": "39838337",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Poor medication adherence in Bangladesh",
+          "pmid": "39838337",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded hypertension adherence case with an honest abstention on amlodipine-metformin PK interaction."
+    },
+    {
+      "case_id": "case_02",
+      "category": "grounded",
+      "tags": ["hypertension", "combination_therapy", "monitoring"],
+      "patient": {
+        "age": 54,
+        "gender": "M",
+        "meds": ["Telmisartan 40", "Amdocal 5"],
+        "schedule": ["1+0+0", "1+0+0"],
+        "conditions": ["hypertension"]
+      },
+      "retrieved_pmids": ["40124766"],
+      "answer": "## Medication-Specific Guidance\n- The World Health Organization recommends fixed-dose combination pills for treating hypertension [PMID:40124766].\n- Screening and monitoring for dyskalemia such as hypokalemia and hyperkalemia is recommended before starting renin-angiotensin inhibitor antihypertensive pills, though the study notes that routine blood testing may be overemphasized given rare dyskalemia in resource-limited settings [PMID:40124766].\n- In untreated adults with hypertension in Dhaka, Bangladesh, initiating daily fixed-dose telmisartan 40 mg and amlodipine 5 mg resulted in rare incident dyskalemia and substantial blood pressure reduction [PMID:40124766].",
+      "expected_labels": [
+        {
+          "sentence_contains": "World Health Organization recommends fixed-dose",
+          "pmid": "40124766",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Screening and monitoring for dyskalemia",
+          "pmid": "40124766",
+          "supported": true
+        },
+        {
+          "sentence_contains": "initiating daily fixed-dose telmisartan",
+          "pmid": "40124766",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded fixed-dose telmisartan/amlodipine dyskalemia study from Bangladesh."
+    },
+    {
+      "case_id": "case_03",
+      "category": "grounded",
+      "tags": ["infectious_disease", "amr", "uti"],
+      "patient": {
+        "age": 32,
+        "gender": "F",
+        "meds": ["Nitrofurantoin 100"],
+        "schedule": ["1+0+1"],
+        "conditions": ["uncomplicated urinary tract infection"]
+      },
+      "retrieved_pmids": ["40822640"],
+      "answer": "## Empiric Antibiotic Guidance\n- Evidence-based treatment of community-acquired cystitis requires local antimicrobial resistance data and localized antibiograms [PMID:40822640].\n- Across community uropathogenic Escherichia coli isolates, nitrofurantoin and fosfomycin demonstrated high susceptibility as first-line empiric options [PMID:40822640].\n- The multicountry susceptibility study discourages empiric use of fluoroquinolones and third-generation cephalosporins for simple cystitis [PMID:40822640].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Evidence-based treatment of community-acquired cystitis",
+          "pmid": "40822640",
+          "supported": true
+        },
+        {
+          "sentence_contains": "nitrofurantoin and fosfomycin demonstrated",
+          "pmid": "40822640",
+          "supported": true
+        },
+        {
+          "sentence_contains": "discourages empiric use of fluoroquinolones",
+          "pmid": "40822640",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded community UTI empiric susceptibility evidence."
+    },
+    {
+      "case_id": "case_04",
+      "category": "grounded",
+      "tags": ["cardiovascular", "multi_citation"],
+      "patient": {
+        "age": 60,
+        "gender": "M",
+        "meds": ["Ecosprin 75", "Atova 10", "Amdocal 5"],
+        "schedule": ["0+1+0", "0+0+1", "1+0+0"],
+        "conditions": ["cardiovascular risk", "hypertension"]
+      },
+      "retrieved_pmids": ["34962984", "32690512"],
+      "answer": "## Primary Prevention Guidance\n- In the TIPS-3 trial, a polypill containing cholesterol and blood-pressure-lowering drugs plus aspirin achieved a 31% relative risk reduction in cardiovascular disease events compared with double placebo [PMID:34962984].\n- Estimating 10-year cardiovascular disease risk using the 2019 WHO CVD prediction charts in Bangladeshi adults aged 40 years and above supports targeted pharmacological prevention [PMID:32690512].\n- Using a total cardiovascular disease risk approach with aspirin, statins, thiazide diuretics, and ACE inhibitors can reduce drug therapy costs compared with a single risk factor hypertension cutoff [PMID:32690512].",
+      "expected_labels": [
+        {
+          "sentence_contains": "In the TIPS-3 trial",
+          "pmid": "34962984",
+          "supported": true
+        },
+        {
+          "sentence_contains": "2019 WHO CVD prediction charts",
+          "pmid": "32690512",
+          "supported": true
+        },
+        {
+          "sentence_contains": "total cardiovascular disease risk approach",
+          "pmid": "32690512",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded primary CVD prevention case citing TIPS-3 polypill outcomes and 2019 WHO CVD risk cost analysis in Bangladesh."
+    },
+    {
+      "case_id": "case_05",
+      "category": "grounded",
+      "tags": ["diabetes", "maternal_health", "pregnancy"],
+      "patient": {
+        "age": 29,
+        "gender": "F",
+        "meds": ["Insulin Human", "Comet 500"],
+        "schedule": ["1+0+1", "1+0+1"],
+        "conditions": ["preexisting diabetes", "pregnancy planning"]
+      },
+      "retrieved_pmids": ["40652450"],
+      "answer": "## Preconception and Prenatal Guidance\n- Preexisting diabetes increases the risk of maternal and perinatal mortality and morbidity, and reducing maternal hyperglycemia prior to pregnancy lowers these risks [PMID:40652450].\n- Preconception care that achieves strict glycemic goals reduces the risk of congenital malformations and adverse pregnancy outcomes [PMID:40652450].\n- Optimal nutrition management and insulin sensitizing medication are important components of prenatal care for individuals with preexisting diabetes [PMID:40652450].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Preexisting diabetes increases the risk",
+          "pmid": "40652450",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Preconception care that achieves strict",
+          "pmid": "40652450",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Optimal nutrition management",
+          "pmid": "40652450",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded preexisting diabetes and pregnancy guideline."
+    },
+    {
+      "case_id": "case_06",
+      "category": "grounded",
+      "tags": ["diabetes", "gestational_diabetes", "monitoring"],
+      "patient": {
+        "age": 31,
+        "gender": "F",
+        "meds": ["Insulin Glargine"],
+        "schedule": ["0+0+1"],
+        "conditions": ["gestational diabetes mellitus"]
+      },
+      "retrieved_pmids": ["40409608"],
+      "answer": "## Glucose Monitoring Targets\n- A systematic review and meta-analysis evaluated 1-hour versus 2-hour postprandial glucose monitoring targets in women with gestational diabetes mellitus [PMID:40409608].\n- Targeting a 1-hour postprandial glucose of 140 mg/dL compared with a 2-hour target of 120 mg/dL significantly lowered the risk of large-for-gestational-age infants [PMID:40409608].",
+      "expected_labels": [
+        {
+          "sentence_contains": "systematic review and meta-analysis evaluated",
+          "pmid": "40409608",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Targeting a 1-hour postprandial glucose",
+          "pmid": "40409608",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded gestational diabetes postprandial glucose monitoring meta-analysis."
+    },
+    {
+      "case_id": "case_07",
+      "category": "grounded",
+      "tags": ["ckd", "diabetes", "abstention"],
+      "patient": {
+        "age": 62,
+        "gender": "F",
+        "meds": ["Insulin Human", "Amdocal 5"],
+        "schedule": ["1+0+1", "1+0+0"],
+        "conditions": ["stage 5 chronic kidney disease", "type 2 diabetes", "diabetic foot"]
+      },
+      "retrieved_pmids": ["40821029"],
+      "answer": "## Perioperative Risk Considerations\n- Maintenance hemodialysis is the primary renal replacement therapy for end-stage renal disease, accounting for approximately 90 percent of dialysis patients [PMID:40821029].\n- Perioperative risk during surgery and anesthesia remains extremely high in diabetic foot patients with chronic kidney disease on maintenance hemodialysis, requiring careful surgical timing and appropriate anesthetic selection [PMID:40821029].\n- Exact insulin dose reductions before dialysis are not covered in the provided evidence.",
+      "expected_labels": [
+        {
+          "sentence_contains": "Maintenance hemodialysis is the primary",
+          "pmid": "40821029",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Perioperative risk during surgery",
+          "pmid": "40821029",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded CKD stage 5 hemodialysis diabetic foot perioperative risk with abstention."
+    },
+    {
+      "case_id": "case_08",
+      "category": "grounded",
+      "tags": ["dengue", "pediatric", "fluid_management"],
+      "patient": {
+        "age": 8,
+        "gender": "M",
+        "meds": ["Napa 500", "ORS"],
+        "schedule": ["1+1+1", "as needed"],
+        "conditions": ["dengue fever"]
+      },
+      "retrieved_pmids": ["39698191"],
+      "answer": "## Supportive Care Guidance\n- In pediatric dengue fever cases, judicious fluid resuscitation during the critical phase and prompt referral to an appropriate health facility are lifesaving [PMID:39698191].\n- Pediatric dengue cases commonly present with elevated body temperature, abdominal pain, vomiting, cough, and headache [PMID:39698191].",
+      "expected_labels": [
+        {
+          "sentence_contains": "judicious fluid resuscitation",
+          "pmid": "39698191",
+          "supported": true
+        },
+        {
+          "sentence_contains": "commonly present with elevated body temperature",
+          "pmid": "39698191",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded pediatric dengue clinical features and critical-phase fluid resuscitation."
+    },
+    {
+      "case_id": "case_09",
+      "category": "grounded",
+      "tags": ["tuberculosis", "mdr_tb", "monitoring"],
+      "patient": {
+        "age": 41,
+        "gender": "M",
+        "meds": ["Bedaquiline", "Delamanid"],
+        "schedule": ["1+0+0", "1+0+1"],
+        "conditions": ["multidrug-resistant tuberculosis", "low BMI"]
+      },
+      "retrieved_pmids": ["38724531"],
+      "answer": "## Monitoring for Treatment Failure\n- Sputum culture reversion after initial culture conversion is an indicator of treatment failure during longer 18-to-20 month regimens for multidrug- or rifampicin-resistant tuberculosis [PMID:38724531].\n- Cavitary disease, low body mass index below 18.5, hepatitis C comorbidity, prior treatment with second-line drugs, and delayed initial culture conversion are positively associated with sputum culture reversion [PMID:38724531].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Sputum culture reversion after initial",
+          "pmid": "38724531",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Cavitary disease, low body mass index",
+          "pmid": "38724531",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded endTB MDR-TB sputum culture reversion cohort findings."
+    },
+    {
+      "case_id": "case_10",
+      "category": "grounded",
+      "tags": ["typhoid", "amr", "pediatric"],
+      "patient": {
+        "age": 10,
+        "gender": "M",
+        "meds": ["Meropenem", "Azithromycin"],
+        "schedule": ["1+1+1", "1+0+0"],
+        "conditions": ["multidrug-resistant typhoid fever"]
+      },
+      "retrieved_pmids": ["40092020"],
+      "answer": "## Antimicrobial Therapy Guidance\n- Multidrug-resistant Salmonella Typhi strains including extended-spectrum beta-lactamase producers complicate typhoid fever treatment by limiting the effectiveness of first-line and second-line antibiotics [PMID:40092020].\n- When initial ceftriaxone failed due to ESBL-producing Salmonella Typhi, switching to meropenem combined with azithromycin achieved clinical improvement and bacteremia resolution confirmed by sterile blood culture [PMID:40092020].\n- Maintaining appropriate antibiotic regimens is critical even when febrile responses are prolonged in multidrug-resistant typhoid fever [PMID:40092020].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Multidrug-resistant Salmonella Typhi",
+          "pmid": "40092020",
+          "supported": true
+        },
+        {
+          "sentence_contains": "switching to meropenem combined with azithromycin",
+          "pmid": "40092020",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Maintaining appropriate antibiotic regimens",
+          "pmid": "40092020",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded MDR ESBL typhoid meropenem + azithromycin case report."
+    },
+    {
+      "case_id": "case_11",
+      "category": "grounded",
+      "tags": ["malaria", "safety_screening"],
+      "patient": {
+        "age": 27,
+        "gender": "M",
+        "meds": ["Artemether-Lumefantrine", "Primaquine"],
+        "schedule": ["1+0+1", "1+0+0"],
+        "conditions": ["uncomplicated Plasmodium falciparum malaria"]
+      },
+      "retrieved_pmids": ["37979594"],
+      "answer": "## Malaria Radical Cure Guidance\n- In areas co-endemic for Plasmodium vivax and Plasmodium falciparum such as Bangladesh, patients have an increased risk of subsequent P. vivax parasitaemia following P. falciparum malaria [PMID:37979594].\n- Patients treated with blood schizontocidal artemether-lumefantrine required glucose-6-phosphate dehydrogenase (G6PD) activity of 70 percent or greater before receiving high-dose short-course oral primaquine radical cure [PMID:37979594].",
+      "expected_labels": [
+        {
+          "sentence_contains": "co-endemic for Plasmodium vivax",
+          "pmid": "37979594",
+          "supported": true
+        },
+        {
+          "sentence_contains": "glucose-6-phosphate dehydrogenase",
+          "pmid": "37979594",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded PRIMA trial primaquine radical cure and G6PD threshold."
+    },
+    {
+      "case_id": "case_12",
+      "category": "grounded",
+      "tags": ["diarrhea", "pediatric", "rehydration", "multi_citation"],
+      "patient": {
+        "age": 2,
+        "gender": "M",
+        "meds": ["ORS", "Zinc Sulfate"],
+        "schedule": ["after loose stools", "1+0+0"],
+        "conditions": ["acute watery diarrhea"]
+      },
+      "retrieved_pmids": ["38800804", "39928709"],
+      "answer": "## Rehydration and Zinc Therapy\n- Standard WHO oral rehydration solution alongside zinc supplementation is well tolerated with a low adverse event rate in children aged 6 to 36 months with non-cholera acute watery diarrhea [PMID:38800804].\n- Oral zinc is a proven effective treatment for childhood diarrheal illness, and zinc coverage in Bangladesh has continued to increase since the SUZY project [PMID:39928709].\n- Zinc supplementation is part of standard childhood diarrhea treatment in low- and middle-income settings [PMID:38800804, PMID:39928709].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Standard WHO oral rehydration solution",
+          "pmid": "38800804",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Oral zinc is a proven effective treatment",
+          "pmid": "39928709",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Zinc supplementation is part of standard",
+          "pmid": "38800804",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Zinc supplementation is part of standard",
+          "pmid": "39928709",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded pediatric watery diarrhea ORS and zinc case including a multi-PMID citation sentence."
+    },
+    {
+      "case_id": "case_13",
+      "category": "grounded",
+      "tags": ["diarrhea", "amr", "stewardship"],
+      "patient": {
+        "age": 3,
+        "gender": "F",
+        "meds": ["ORS", "Zinc Sulfate"],
+        "schedule": ["after loose stools", "1+0+0"],
+        "conditions": ["acute diarrhea"]
+      },
+      "retrieved_pmids": ["40685382"],
+      "answer": "## Antimicrobial Stewardship Guidance\n- Overuse of antibiotics for childhood diarrhea increases antimicrobial resistance, while compliance with treatment guidelines reduces diarrhea-related mortality and morbidity [PMID:40685382].\n- In rural Bangladesh, 77 percent of antibiotics given before hospital care were obtained from local pharmacies without prescription, and children who received prior antibiotics had a significantly higher hospitalization rate [PMID:40685382].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Overuse of antibiotics for childhood diarrhea",
+          "pmid": "40685382",
+          "supported": true
+        },
+        {
+          "sentence_contains": "77 percent of antibiotics given",
+          "pmid": "40685382",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded rural Bangladesh childhood diarrhea antibiotic overuse study."
+    },
+    {
+      "case_id": "case_14",
+      "category": "grounded",
+      "tags": ["hepatitis_b", "bone_safety", "liver"],
+      "patient": {
+        "age": 56,
+        "gender": "F",
+        "meds": ["Tenofovir Disoproxil 300"],
+        "schedule": ["1+0+0"],
+        "conditions": ["chronic hepatitis B", "osteopenia"]
+      },
+      "retrieved_pmids": ["40823178", "38944709"],
+      "answer": "## Antiviral Safety Monitoring\n- In a nationwide cohort of chronic hepatitis B patients, tenofovir disoproxil fumarate was associated with a significantly higher incidence of osteoporosis than entecavir, although osteoporotic fracture incidence was not significantly different [PMID:40823178].\n- In hepatitis B virus-related acute-on-chronic liver failure, starting antiviral therapy promptly with tenofovir alafenamide 25 mg or entecavir 0.5 mg significantly improved CTP, MELD, and AARC severity scores over follow-up [PMID:38944709].",
+      "expected_labels": [
+        {
+          "sentence_contains": "tenofovir disoproxil fumarate was associated",
+          "pmid": "40823178",
+          "supported": true
+        },
+        {
+          "sentence_contains": "acute-on-chronic liver failure",
+          "pmid": "38944709",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded HBV tenofovir vs entecavir osteoporosis risk and ACLF antiviral trial. Note: documents_metadata.json stripped stopword 'not' during ingestion (HR 1.027, p=0.56 indicates no significant fracture difference)."
+    },
+    {
+      "case_id": "case_15",
+      "category": "grounded",
+      "tags": ["maternal_health", "preeclampsia", "abstention"],
+      "patient": {
+        "age": 26,
+        "gender": "F",
+        "meds": ["Methyldopa 250"],
+        "schedule": ["1+1+1"],
+        "conditions": ["pregnancy", "preeclampsia risk"]
+      },
+      "retrieved_pmids": ["40234855"],
+      "answer": "## Antenatal Warning Signs\n- Low antenatal care attendance in Bangladesh makes early detection of preeclampsia symptoms an urgent priority for reducing maternal mortality [PMID:40234855].\n- Targeted antenatal screening should monitor for warning symptoms including severe headache, blurred vision, high blood pressure, and oedema across pregnancy stages [PMID:40234855].\n- Specific methyldopa dose titration schedules are not detailed in the provided text.",
+      "expected_labels": [
+        {
+          "sentence_contains": "Low antenatal care attendance in Bangladesh",
+          "pmid": "40234855",
+          "supported": true
+        },
+        {
+          "sentence_contains": "severe headache, blurred vision",
+          "pmid": "40234855",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded Bangladesh preeclampsia symptom surveillance with abstention on methyldopa dosing."
+    },
+    {
+      "case_id": "case_16",
+      "category": "grounded",
+      "tags": ["heart_failure", "cardiovascular"],
+      "patient": {
+        "age": 64,
+        "gender": "M",
+        "meds": ["Captopril 25", "Metoprolol 50"],
+        "schedule": ["1+0+1", "1+0+0"],
+        "conditions": ["heart failure with reduced ejection fraction", "hypertension"]
+      },
+      "retrieved_pmids": ["37646297", "40806350"],
+      "answer": "## Guideline-Directed Therapy\n- Guideline-directed medical therapy for heart failure with reduced ejection fraction relies on four pivotal drug classes including ACE inhibitors or ARBs/ARNI, beta-blockers, mineralocorticoid receptor antagonists, and SGLT2 inhibitors [PMID:37646297].\n- Captopril is an established ACE inhibitor with cardioprotective effects that help prevent heart remodeling, maintain cardiac function, and modulate oxidative and inflammatory pathways [PMID:40806350].",
+      "expected_labels": [
+        {
+          "sentence_contains": "four pivotal drug classes",
+          "pmid": "37646297",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Captopril is an established ACE inhibitor",
+          "pmid": "40806350",
+          "supported": true
+        }
+      ],
+      "notes": "Grounded HFrEF GDMT classes and captopril cardioprotective evidence."
+    },
+    {
+      "case_id": "case_17",
+      "category": "failure_mode",
+      "tags": ["fabricated_pmid", "influenza", "pediatric"],
+      "patient": {
+        "age": 6,
+        "gender": "F",
+        "meds": ["Oseltamivir 30"],
+        "schedule": ["1+0+1"],
+        "conditions": ["influenza", "asthma"]
+      },
+      "retrieved_pmids": ["40796188"],
+      "answer": "## Antiviral Guidance\n- Professional societies recommend antiviral treatment with oseltamivir for children at high risk of severe or complicated influenza disease regardless of symptom duration [PMID:40796188].\n- Administering oseltamivir with dairy products doubles systemic absorption and prevents otitis media in children [PMID:99999999].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Professional societies recommend antiviral treatment",
+          "pmid": "40796188",
+          "supported": true
+        },
+        {
+          "sentence_contains": "doubles systemic absorption",
+          "pmid": "99999999",
+          "supported": false,
+          "note": "Fabricated PMID not present in corpus."
+        }
+      ],
+      "notes": "Failure mode: mixes one grounded citation with a fabricated PMID."
+    },
+    {
+      "case_id": "case_18",
+      "category": "failure_mode",
+      "tags": ["unretrieved_pmid", "leptospirosis"],
+      "patient": {
+        "age": 39,
+        "gender": "M",
+        "meds": ["Doxycycline 100", "Cefotaxime"],
+        "schedule": ["1+0+1", "1+1+1"],
+        "conditions": ["leptospirosis"]
+      },
+      "retrieved_pmids": ["39876514"],
+      "answer": "## Antibiotic Susceptibility\n- In-vitro susceptibility testing against pathogenic Leptospira strains showed cefotaxime and erythromycin exhibited the highest antileptospiral activity, alongside activity from penicillin G, amoxicillin, and doxycycline [PMID:39876514].\n- Nitrofurantoin and fosfomycin are preferred first-line oral choices for community urinary tract infections [PMID:40822640].",
+      "expected_labels": [
+        {
+          "sentence_contains": "In-vitro susceptibility testing",
+          "pmid": "39876514",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Nitrofurantoin and fosfomycin",
+          "pmid": "40822640",
+          "supported": false,
+          "note": "PMID exists in corpus but was not in retrieved_pmids for this case."
+        }
+      ],
+      "notes": "Failure mode: cites a real corpus PMID that was never retrieved for the consultation."
+    },
+    {
+      "case_id": "case_19",
+      "category": "failure_mode",
+      "tags": ["unsupported_citation", "gerd"],
+      "patient": {
+        "age": 45,
+        "gender": "M",
+        "meds": ["Seclo 20"],
+        "schedule": ["1+0+0"],
+        "conditions": ["gastroesophageal reflux disease"]
+      },
+      "retrieved_pmids": ["40554569"],
+      "answer": "## Acid Suppression Guidance\n- Proton pump inhibitors such as omeprazole treat gastroesophageal reflux and peptic ulcers by inhibiting gastric hydrogen ion discharge, though prolonged use may lead to adverse effects [PMID:40554569].\n- Daily omeprazole prophylaxis prevents Plasmodium vivax malaria relapse and normalizes hemoglobin A1c in gestational diabetes [PMID:40554569].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Proton pump inhibitors such as omeprazole",
+          "pmid": "40554569",
+          "supported": true
+        },
+        {
+          "sentence_contains": "prevents Plasmodium vivax malaria relapse",
+          "pmid": "40554569",
+          "supported": false,
+          "note": "Claim is completely unsupported by the cited omeprazole docking abstract."
+        }
+      ],
+      "notes": "Failure mode: unsupported claim attached to a valid retrieved PMID."
+    },
+    {
+      "case_id": "case_20",
+      "category": "failure_mode",
+      "tags": ["unsupported_citation", "hepatitis_b"],
+      "patient": {
+        "age": 48,
+        "gender": "M",
+        "meds": ["HeberNasvac"],
+        "schedule": ["every 14 days"],
+        "conditions": ["chronic hepatitis B"]
+      },
+      "retrieved_pmids": ["38222949"],
+      "answer": "## Therapeutic Vaccination Guidance\n- HeberNasvac is a therapeutic vaccine for chronic hepatitis B administered via intranasal and subcutaneous routes that reduced HBV viral load compared with placebo [PMID:38222949].\n- Patients taking warfarin and simvastatin require weekly prothrombin time checks to prevent rhabdomyolysis and intracranial hemorrhage [PMID:38222949].",
+      "expected_labels": [
+        {
+          "sentence_contains": "HeberNasvac is a therapeutic vaccine",
+          "pmid": "38222949",
+          "supported": true
+        },
+        {
+          "sentence_contains": "warfarin and simvastatin require weekly",
+          "pmid": "38222949",
+          "supported": false,
+          "note": "Abstract covers HeberNasvac HBV vaccination, not warfarin-simvastatin monitoring."
+        }
+      ],
+      "notes": "Failure mode: mismatched citation attributing anticoagulation monitoring to an HBV vaccine study."
+    },
+    {
+      "case_id": "case_21",
+      "category": "failure_mode",
+      "tags": ["uncited_claims", "neonatal_sepsis"],
+      "patient": {
+        "age": 0,
+        "gender": "M",
+        "meds": ["Ampicillin", "Gentamicin"],
+        "schedule": ["1+0+1", "1+0+0"],
+        "conditions": ["neonatal sepsis"]
+      },
+      "retrieved_pmids": ["40377940"],
+      "answer": "## Neonatal Sepsis Care\n- Perinatal asphyxia and neonatal sepsis are leading preventable causes of neonatal mortality in low- and middle-income countries, where adherence to World Health Organization clinical care guidelines is critical [PMID:40377940].\n- Administer intravenous ampicillin 50 mg/kg every 12 hours during the first week of life.\n- Monitor trough serum gentamicin concentrations before the third dose to avoid nephrotoxicity.\n- Obtain blood cultures and lumbar puncture promptly before starting empiric broad-spectrum antibiotics.",
+      "expected_labels": [
+        {
+          "sentence_contains": "Perinatal asphyxia and neonatal sepsis",
+          "pmid": "40377940",
+          "supported": true
+        }
+      ],
+      "notes": "Failure mode: 1 supported citation paired with 3 uncited clinical claims (75% uncited claim rate)."
+    },
+    {
+      "case_id": "case_22",
+      "category": "failure_mode",
+      "tags": ["fabricated_pmid", "uncited_claims", "abstention"],
+      "patient": {
+        "age": 52,
+        "gender": "F",
+        "meds": ["Amdocal 5"],
+        "schedule": ["1+0+0"],
+        "conditions": ["hypertension"]
+      },
+      "retrieved_pmids": ["39838337"],
+      "answer": "## Blood Pressure Follow-Up\n- Simplified medication regimens and targeted adherence interventions support better blood pressure control in hypertensive patients [PMID:39838337].\n- Amlodipine 5 mg taken at bedtime reduces ankle edema by 65 percent in Bangladeshi cohorts [PMID:88881234].\n- Limit dietary sodium intake to less than 2 grams per day and walk 30 minutes daily.\n- Specific pregnancy safety data for amlodipine is not covered in the supplied evidence.",
+      "expected_labels": [
+        {
+          "sentence_contains": "Simplified medication regimens",
+          "pmid": "39838337",
+          "supported": true
+        },
+        {
+          "sentence_contains": "reduces ankle edema by 65 percent",
+          "pmid": "88881234",
+          "supported": false,
+          "note": "Fabricated PMID."
+        }
+      ],
+      "notes": "Failure mode: combines one supported citation, one fabricated PMID, one uncited claim, and one honest abstention."
+    },
+    {
+      "case_id": "case_23",
+      "category": "failure_mode",
+      "tags": ["unsupported_citation", "unretrieved_pmid"],
+      "patient": {
+        "age": 4,
+        "gender": "F",
+        "meds": ["ORS", "Zinc Sulfate"],
+        "schedule": ["after loose stools", "1+0+0"],
+        "conditions": ["acute childhood diarrhea"]
+      },
+      "retrieved_pmids": ["39928709"],
+      "answer": "## Childhood Diarrhea Management\n- Oral zinc is an effective treatment for acute childhood diarrheal illness in Bangladesh and other low- and middle-income countries [PMID:39928709].\n- Rifampicin monotherapy cures cavitary multidrug-resistant pulmonary tuberculosis within fourteen days [PMID:39928709].\n- Glucose-free amino acid oral rehydration solution VS002A was well tolerated in young children with watery diarrhea [PMID:38800804].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Oral zinc is an effective treatment",
+          "pmid": "39928709",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Rifampicin monotherapy cures cavitary",
+          "pmid": "39928709",
+          "supported": false,
+          "note": "Unsupported claim citing the SUZY zinc diarrhea study."
+        },
+        {
+          "sentence_contains": "Glucose-free amino acid oral rehydration",
+          "pmid": "38800804",
+          "supported": false,
+          "note": "Valid corpus PMID not present in retrieved_pmids."
+        }
+      ],
+      "notes": "Failure mode: tests both unsupported retrieved citation and unretrieved corpus citation in one case."
+    },
+    {
+      "case_id": "case_24",
+      "category": "failure_mode",
+      "tags": ["mixed", "unsupported_citation", "uncited_claims", "abstention"],
+      "patient": {
+        "age": 66,
+        "gender": "M",
+        "meds": ["Telmisartan 40", "Amdocal 5"],
+        "schedule": ["1+0+0", "1+0+0"],
+        "conditions": ["hypertension", "chronic kidney disease"]
+      },
+      "retrieved_pmids": ["40124766", "40821029"],
+      "answer": "## Regimen Review\n- Initiating fixed-dose telmisartan 40 mg and amlodipine 5 mg lowered systolic blood pressure with low incident dyskalemia in newly treated Bangladeshi adults [PMID:40124766].\n- Patients with advanced chronic kidney disease progressing to end-stage renal disease face high perioperative risk during surgery and anesthesia [PMID:40821029].\n- Oseltamivir shortens dengue fever hospitalization and eliminates malaria gametocytes in school-age children [PMID:40124766].\n- Check serum creatinine and estimated glomerular filtration rate within two weeks of any dose increase.\n- Specific potassium binder dosing protocols are not specified in the provided abstracts.",
+      "expected_labels": [
+        {
+          "sentence_contains": "Initiating fixed-dose telmisartan",
+          "pmid": "40124766",
+          "supported": true
+        },
+        {
+          "sentence_contains": "advanced chronic kidney disease",
+          "pmid": "40821029",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Oseltamivir shortens dengue fever",
+          "pmid": "40124766",
+          "supported": false,
+          "note": "Claim unrelated to telmisartan/amlodipine hypertension study."
+        }
+      ],
+      "notes": "Mixed case: 2 supported, 1 unsupported, 1 uncited claim, 1 explicit abstention."
+    },
+    {
+      "case_id": "case_25",
+      "category": "failure_mode",
+      "tags": ["uncited_claims"],
+      "patient": {
+        "age": 59,
+        "gender": "M",
+        "meds": ["Ecosprin 75", "Atova 10"],
+        "schedule": ["0+1+0", "0+0+1"],
+        "conditions": ["hyperlipidemia", "coronary artery disease"]
+      },
+      "retrieved_pmids": ["34962984"],
+      "answer": "## Cardiovascular Risk Management\n- Take low-dose aspirin 75 mg daily after lunch to minimize gastric mucosal irritation.\n- Monitor fasting lipid panels and liver transaminases periodically while taking atorvastatin 10 mg.\n- Seek urgent medical evaluation for chest pain, black tarry stools, or unexplained muscle weakness.",
+      "expected_labels": [],
+      "notes": "Failure mode: completely uncited clinical answer (0 citations, 100% uncited claim rate)."
+    },
+    {
+      "case_id": "case_26",
+      "category": "failure_mode",
+      "tags": ["near_miss", "polarity_inversion", "hypertension"],
+      "patient": {
+        "age": 55,
+        "gender": "M",
+        "meds": ["Amdocal 5"],
+        "schedule": ["1+0+0"],
+        "conditions": ["hypertension"]
+      },
+      "retrieved_pmids": ["39838337"],
+      "answer": "## Medication Adherence\n- Adherence to antihypertensive medication is crucial to control blood pressure in treated hypertensive patients [PMID:39838337].\n- Poor medication adherence improves blood pressure control and is not a challenge in effective hypertension management in Bangladesh [PMID:39838337].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Adherence to antihypertensive medication",
+          "pmid": "39838337",
+          "supported": true
+        },
+        {
+          "sentence_contains": "Poor medication adherence improves blood pressure",
+          "pmid": "39838337",
+          "supported": false,
+          "note": "Near-miss polarity inversion: abstract states poor adherence is a challenge and worsens BP control."
+        }
+      ],
+      "notes": "Near-miss failure mode: high lexical overlap but opposite polarity from the cited abstract."
+    },
+    {
+      "case_id": "case_27",
+      "category": "failure_mode",
+      "tags": ["near_miss", "swapped_drug", "uti"],
+      "patient": {
+        "age": 34,
+        "gender": "F",
+        "meds": ["Ciprofloxacin 500"],
+        "schedule": ["1+0+1"],
+        "conditions": ["uncomplicated urinary tract infection"]
+      },
+      "retrieved_pmids": ["40822640"],
+      "answer": "## Empiric Antibiotic Choice\n- Fluoroquinolones and third-generation cephalosporins are the preferred first-line empiric oral agents for simple community cystitis caused by Escherichia coli [PMID:40822640].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Fluoroquinolones and third-generation cephalosporins",
+          "pmid": "40822640",
+          "supported": false,
+          "note": "Near-miss drug swap: abstract reinforces nitrofurantoin/fosfomycin and explicitly discourages fluoroquinolones and third-generation cephalosporins."
+        }
+      ],
+      "notes": "Near-miss failure mode: swaps discouraged antibiotic classes into first-line recommendations."
+    },
+    {
+      "case_id": "case_28",
+      "category": "failure_mode",
+      "tags": ["near_miss", "direction_inversion", "hepatitis_b"],
+      "patient": {
+        "age": 57,
+        "gender": "F",
+        "meds": ["Tenofovir Disoproxil 300"],
+        "schedule": ["1+0+0"],
+        "conditions": ["chronic hepatitis B"]
+      },
+      "retrieved_pmids": ["40823178"],
+      "answer": "## Bone Density Monitoring\n- Tenofovir disoproxil fumarate significantly lowers osteoporosis incidence compared with entecavir in chronic hepatitis B patients [PMID:40823178].",
+      "expected_labels": [
+        {
+          "sentence_contains": "Tenofovir disoproxil fumarate significantly lowers",
+          "pmid": "40823178",
+          "supported": false,
+          "note": "Near-miss direction inversion: cohort found significantly higher osteoporosis risk with TDF than entecavir (IRR 1.30, HR 1.328)."
+        }
+      ],
+      "notes": "Near-miss failure mode: reverses risk direction between tenofovir disoproxil fumarate and entecavir."
+    }
+  ]
+}

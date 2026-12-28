@@ -125,7 +125,9 @@ class LLMSettings(BaseSettings):
 
         # First, check unified API key
         if self.llm_api_key:
-            return self.llm_api_key.get_secret_value()
+            unified_value = self.llm_api_key.get_secret_value().strip()
+            if unified_value:
+                return unified_value
 
         # Fallback to provider-specific keys for backward compatibility
         key_map = {
@@ -140,7 +142,10 @@ class LLMSettings(BaseSettings):
         }
 
         secret = key_map.get(provider)
-        return secret.get_secret_value() if secret else None
+        if not secret:
+            return None
+        provider_value = secret.get_secret_value().strip()
+        return provider_value or None
 
 
 class MedicationAdviceOutput(BaseModel):

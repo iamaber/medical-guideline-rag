@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, data fixes, and pull requests are all welcome.
 
 ## Where to start
 
-- The open problem that matters most is [#16, an evaluation set for citation faithfulness](https://github.com/iamaber/medical-guideline-rag/issues/16).
+- Expand the citation faithfulness benchmark in `backend/eval/` (more patient cases, real saved outputs, or an NLI/LLM judge; see [#16](https://github.com/iamaber/medical-guideline-rag/issues/16)).
 - Questions and ideas go in [Discussions](https://github.com/iamaber/medical-guideline-rag/discussions).
 - Bugs and concrete feature requests go in [Issues](https://github.com/iamaber/medical-guideline-rag/issues/new/choose).
 
@@ -20,13 +20,15 @@ cd frontend && npm install
 NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev    # http://localhost:3000
 ```
 
+Offline data-ingestion scripts under `backend/src/data_collection/` and `backend/src/preprocessing/` require the optional `ingestion` extra: `cd backend && uv sync --extra ingestion`.
+
 ## Checks
 
 CI runs these on every pull request. Run them before you push:
 
 ```bash
-cd backend && uv run pytest && uv run black --check app config src tests \
-  && uv run isort --check-only app config src tests && uv run flake8 app config src tests
+cd backend && uv run pytest && uv run black --check app config eval src tests \
+  && uv run isort --check-only app config eval src tests && uv run flake8 app config eval src tests
 cd frontend && npm run lint && npm run type-check
 ```
 
