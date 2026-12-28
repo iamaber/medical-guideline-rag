@@ -4,40 +4,13 @@ import { useRef, useState } from 'react';
 import { Loader2, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DrugNameInput } from '@/components/drug-name-input';
-import { apiClient } from '@/lib/api';
+import { apiClient, type InteractionResponse, type Severity } from '@/lib/api';
 import { useAdoptPreHydrationInput } from '@/lib/use-adopt-pre-hydration-input';
 import { cn } from '@/lib/utils';
 
 interface Drug {
   id: number;
   name: string;
-}
-
-interface CheckedDrug {
-  name: string;
-  generic_name: string | null;
-  found_in_database: boolean;
-  ingredients: string[];
-}
-
-type Severity = 'minor' | 'moderate' | 'major' | 'severe' | 'contraindicated';
-
-interface InteractionResult {
-  medications: string[];
-  severity: Severity;
-  category: string;
-  description: string;
-  mechanism: string;
-  clinical_significance: string;
-  risk_factors: string[];
-  monitoring_required: string[];
-  management_strategy: string;
-}
-
-interface InteractionResponse {
-  data: InteractionResult[];
-  checked: CheckedDrug[];
-  known_interactions: number;
 }
 
 const MAX_DRUGS = 10;
@@ -83,9 +56,7 @@ export default function DrugInteractionPage() {
     setResult(null);
     setError('');
     try {
-      setResult(
-        await apiClient.post<InteractionResponse>('/drug_interactions', { medications: names })
-      );
+      setResult(await apiClient.checkDrugInteractions(names));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to check interactions.');
     } finally {

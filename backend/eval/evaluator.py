@@ -17,17 +17,75 @@ from eval.schemas import (
 
 
 def _safe_rate(numerator: int, denominator: int) -> Optional[float]:
-    if denominator == 0:
-        return None
-    return round(numerator / denominator, 4)
+    return round(numerator / denominator, 4) if denominator else None
+
+
+def _check_citation(
+    case: EvalCase,
+    sentence_raw: str,
+    claim_text: str,
+    pmid: str,
+    retrieved_set: Optional[set[str]],
+    corpus: Dict[str, ArticleRecord],
+    judge: CitationJudge,
+) -> CitationCheck:
+    expected = find_expected_label(case, pmid, sentence_raw, claim_text)
+    article = corpus.get(pmid)
+    if article is None:
+        return CitationCheck(
+            sentence=sentence_raw,
+            claim_text=claim_text,
+            pmid=pmid,
+            in_corpus=False,
+            in_retrieved_context=False,
+            verdict="fabricated_pmid",
+            support_score=0.0,
+            rationale=f"PMID:{pmid} does not exist in the indexed corpus.",
+            expected_supported=expected,
+        )
+
+    if retrieved_set is not None and pmid not in retrieved_set:
+        return CitationCheck(
+            sentence=sentence_raw,
+            claim_text=claim_text,
+            pmid=pmid,
+            in_corpus=True,
+            in_retrieved_context=False,
+            verdict="unretrieved_pmid",
+            support_score=0.0,
+            rationale=(
+                f"PMID:{pmid} exists in the corpus but was not in the retrieved "
+                "context for this case."
+            ),
+            expected_supported=expected,
+        )
+
+    abstract_text = case.abstract_overrides.get(pmid, article.abstract)
+    judge_verdict = judge.judge(
+        claim_text, pmid, abstract_text, article.title, case=case, raw_sentence=sentence_raw
+    )
+    verdict: CitationVerdict = (
+        "judge_error"
+        if judge_verdict.error
+        else ("supported" if judge_verdict.supported else "unsupported")
+    )
+    return CitationCheck(
+        sentence=sentence_raw,
+        claim_text=claim_text,
+        pmid=pmid,
+        in_corpus=True,
+        in_retrieved_context=True,
+        verdict=verdict,
+        support_score=judge_verdict.score,
+        rationale=judge_verdict.rationale,
+        expected_supported=expected,
+    )
 
 
 def evaluate_case(
-    case: EvalCase,
-    corpus: Dict[str, ArticleRecord],
-    judge: CitationJudge,
+    case: EvalCase, corpus: Dict[str, ArticleRecord], judge: CitationJudge
 ) -> CaseEvaluation:
-    """Evaluate citation grounding and uncited claim rate for a single patient case."""
+    """Evaluate citation grounding and uncited claim rate for one patient case."""
     parsed = parse_answer(case.answer)
     retrieved_set = set(case.retrieved_pmids) if case.retrieved_pmids is not None else None
 
@@ -41,89 +99,23 @@ def evaluate_case(
         if not sentence.pmids and not sentence.who_citations:
             uncited_sentences.append(sentence.raw)
             continue
-
         cited_claims += 1
         for pmid in sentence.pmids:
-            expected_supported = find_expected_label(case, pmid, sentence.raw, sentence.claim_text)
-            article = corpus.get(pmid)
-            in_corpus = article is not None
-            in_retrieved_context = True if retrieved_set is None else (pmid in retrieved_set)
+            citation_checks.append(
+                _check_citation(
+                    case, sentence.raw, sentence.claim_text, pmid, retrieved_set, corpus, judge
+                )
+            )
 
-            if not in_corpus:
-                citation_checks.append(
-                    CitationCheck(
-                        sentence=sentence.raw,
-                        claim_text=sentence.claim_text,
-                        pmid=pmid,
-                        in_corpus=False,
-                        in_retrieved_context=False,
-                        verdict="fabricated_pmid",
-                        support_score=0.0,
-                        rationale=f"PMID:{pmid} does not exist in the indexed corpus.",
-                        expected_supported=expected_supported,
-                    )
-                )
-            elif not in_retrieved_context:
-                citation_checks.append(
-                    CitationCheck(
-                        sentence=sentence.raw,
-                        claim_text=sentence.claim_text,
-                        pmid=pmid,
-                        in_corpus=True,
-                        in_retrieved_context=False,
-                        verdict="unretrieved_pmid",
-                        support_score=0.0,
-                        rationale=(
-                            f"PMID:{pmid} exists in the corpus but was not in the retrieved "
-                            "context for this case."
-                        ),
-                        expected_supported=expected_supported,
-                    )
-                )
-            else:
-                assert article is not None
-                abstract_text = case.abstract_overrides.get(pmid, article.abstract)
-                judge_verdict = judge.judge(
-                    sentence.claim_text,
-                    pmid,
-                    abstract_text,
-                    article.title,
-                    case=case,
-                    raw_sentence=sentence.raw,
-                )
-                verdict: CitationVerdict
-                if judge_verdict.error:
-                    verdict = "judge_error"
-                elif judge_verdict.supported:
-                    verdict = "supported"
-                else:
-                    verdict = "unsupported"
-                citation_checks.append(
-                    CitationCheck(
-                        sentence=sentence.raw,
-                        claim_text=sentence.claim_text,
-                        pmid=pmid,
-                        in_corpus=True,
-                        in_retrieved_context=True,
-                        verdict=verdict,
-                        support_score=judge_verdict.score,
-                        rationale=judge_verdict.rationale,
-                        expected_supported=expected_supported,
-                    )
-                )
+    verdict_counts = defaultdict(int)
+    for check in citation_checks:
+        verdict_counts[check.verdict] += 1
 
     total_claims = len(parsed.claims)
     uncited_claims = len(uncited_sentences)
     total_citations = len(citation_checks)
-    valid_corpus_citations = sum(1 for c in citation_checks if c.in_corpus)
-    in_context_citations = sum(1 for c in citation_checks if c.in_corpus and c.in_retrieved_context)
-    supported_citations = sum(1 for c in citation_checks if c.verdict == "supported")
-    unsupported_citations = sum(1 for c in citation_checks if c.verdict == "unsupported")
-    fabricated_citations = sum(1 for c in citation_checks if c.verdict == "fabricated_pmid")
-    unretrieved_citations = sum(1 for c in citation_checks if c.verdict == "unretrieved_pmid")
-    judge_errors = sum(1 for c in citation_checks if c.verdict == "judge_error")
-
-    scored_citations = total_citations - judge_errors
+    judge_errors = verdict_counts["judge_error"]
+    supported = verdict_counts["supported"]
     labeled = [
         c
         for c in citation_checks
@@ -144,14 +136,16 @@ def evaluate_case(
         abstention_sentences=len(parsed.abstentions),
         who_citations=who_citations,
         total_citations=total_citations,
-        valid_corpus_citations=valid_corpus_citations,
-        in_context_citations=in_context_citations,
-        supported_citations=supported_citations,
-        unsupported_citations=unsupported_citations,
-        fabricated_citations=fabricated_citations,
-        unretrieved_citations=unretrieved_citations,
+        valid_corpus_citations=sum(1 for c in citation_checks if c.in_corpus),
+        in_context_citations=sum(
+            1 for c in citation_checks if c.in_corpus and c.in_retrieved_context
+        ),
+        supported_citations=supported,
+        unsupported_citations=verdict_counts["unsupported"],
+        fabricated_citations=verdict_counts["fabricated_pmid"],
+        unretrieved_citations=verdict_counts["unretrieved_pmid"],
         judge_errors=judge_errors,
-        citation_support_rate=_safe_rate(supported_citations, scored_citations),
+        citation_support_rate=_safe_rate(supported, total_citations - judge_errors),
         citation_checks=citation_checks,
         uncited_claim_sentences=uncited_sentences,
         manual_label_total=len(labeled),
@@ -161,41 +155,29 @@ def evaluate_case(
 
 
 def evaluate_dataset(
-    cases: Sequence[EvalCase],
-    corpus: Dict[str, ArticleRecord],
-    judge: CitationJudge,
+    cases: Sequence[EvalCase], corpus: Dict[str, ArticleRecord], judge: CitationJudge
 ) -> EvaluationSummary:
-    """Evaluate all cases and compute aggregate and per-category metrics."""
-    case_results = [evaluate_case(case, corpus, judge) for case in cases]
-
-    total_claims = sum(r.total_claims for r in case_results)
-    cited_claims = sum(r.cited_claims for r in case_results)
-    uncited_claims = sum(r.uncited_claims for r in case_results)
-    abstentions = sum(r.abstention_sentences for r in case_results)
-    who_citations = sum(r.who_citations for r in case_results)
-
-    total_citations = sum(r.total_citations for r in case_results)
-    valid_corpus = sum(r.valid_corpus_citations for r in case_results)
-    in_context = sum(r.in_context_citations for r in case_results)
-    supported = sum(r.supported_citations for r in case_results)
-    unsupported = sum(r.unsupported_citations for r in case_results)
-    fabricated = sum(r.fabricated_citations for r in case_results)
-    unretrieved = sum(r.unretrieved_citations for r in case_results)
-    judge_errors = sum(r.judge_errors for r in case_results)
-    scored_citations = total_citations - judge_errors
-
-    manual_total = sum(r.manual_label_total for r in case_results)
-    manual_matches = sum(r.manual_label_matches for r in case_results)
+    """Evaluate all cases and aggregate overall and per-category metrics."""
+    results = [evaluate_case(case, corpus, judge) for case in cases]
+    total_claims = sum(r.total_claims for r in results)
+    uncited_claims = sum(r.uncited_claims for r in results)
+    total_citations = sum(r.total_citations for r in results)
+    valid_corpus = sum(r.valid_corpus_citations for r in results)
+    in_context = sum(r.in_context_citations for r in results)
+    supported = sum(r.supported_citations for r in results)
+    fabricated = sum(r.fabricated_citations for r in results)
+    judge_errors = sum(r.judge_errors for r in results)
+    manual_total = sum(r.manual_label_total for r in results)
+    manual_matches = sum(r.manual_label_matches for r in results)
 
     grouped: Dict[str, List[CaseEvaluation]] = defaultdict(list)
-    for result in case_results:
+    for result in results:
         grouped[result.category].append(result)
 
-    by_category: Dict[str, CategoryMetrics] = {}
+    by_category = {}
     for category, items in sorted(grouped.items()):
         cat_claims = sum(i.total_claims for i in items)
         cat_uncited = sum(i.uncited_claims for i in items)
-        cat_who = sum(i.who_citations for i in items)
         cat_citations = sum(i.total_citations for i in items)
         cat_supported = sum(i.supported_citations for i in items)
         cat_errors = sum(i.judge_errors for i in items)
@@ -204,7 +186,7 @@ def evaluate_dataset(
             total_claims=cat_claims,
             uncited_claims=cat_uncited,
             uncited_claim_rate=round(cat_uncited / cat_claims, 4) if cat_claims else 0.0,
-            who_citations=cat_who,
+            who_citations=sum(i.who_citations for i in items),
             total_citations=cat_citations,
             supported_citations=cat_supported,
             judge_errors=cat_errors,
@@ -213,22 +195,22 @@ def evaluate_dataset(
 
     return EvaluationSummary(
         judge_name=judge.name,
-        total_cases=len(case_results),
+        total_cases=len(results),
         total_claims=total_claims,
-        cited_claims=cited_claims,
+        cited_claims=sum(r.cited_claims for r in results),
         uncited_claims=uncited_claims,
         uncited_claim_rate=round(uncited_claims / total_claims, 4) if total_claims else 0.0,
-        abstention_sentences=abstentions,
-        who_citations=who_citations,
+        abstention_sentences=sum(r.abstention_sentences for r in results),
+        who_citations=sum(r.who_citations for r in results),
         total_citations=total_citations,
         valid_corpus_citations=valid_corpus,
         in_context_citations=in_context,
         supported_citations=supported,
-        unsupported_citations=unsupported,
+        unsupported_citations=sum(r.unsupported_citations for r in results),
         fabricated_citations=fabricated,
-        unretrieved_citations=unretrieved,
+        unretrieved_citations=sum(r.unretrieved_citations for r in results),
         judge_errors=judge_errors,
-        citation_support_rate=_safe_rate(supported, scored_citations),
+        citation_support_rate=_safe_rate(supported, total_citations - judge_errors),
         valid_corpus_citation_rate=_safe_rate(valid_corpus, total_citations),
         in_context_citation_rate=_safe_rate(in_context, total_citations),
         fabricated_pmid_rate=_safe_rate(fabricated, total_citations),
@@ -236,19 +218,17 @@ def evaluate_dataset(
         manual_label_matches=manual_matches,
         manual_label_agreement=_safe_rate(manual_matches, manual_total),
         by_category=by_category,
-        cases=case_results,
+        cases=results,
     )
 
 
 def _fmt_pct(value: Optional[float]) -> str:
-    if value is None:
-        return "n/a"
-    return f"{value * 100:.1f}%"
+    return f"{value * 100:.1f}%" if value is not None else "n/a"
 
 
 def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
     """Format an EvaluationSummary as a human-readable CLI report."""
-    scored_citations = summary.total_citations - summary.judge_errors
+    scored = summary.total_citations - summary.judge_errors
     lines = [
         f"Citation Faithfulness Evaluation (judge={summary.judge_name})",
         "=" * 64,
@@ -258,7 +238,7 @@ def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
         f"Uncited claim rate:       {_fmt_pct(summary.uncited_claim_rate)}",
         f"Explicit abstentions:     {summary.abstention_sentences}",
         f"WHO citations (unscored): {summary.who_citations}",
-        f"Total PMID citations:     {summary.total_citations} (scored: {scored_citations})",
+        f"Total PMID citations:     {summary.total_citations} (scored: {scored})",
         f"  Supported:              {summary.supported_citations} "
         f"({_fmt_pct(summary.citation_support_rate)})",
         f"  Unsupported:            {summary.unsupported_citations}",
@@ -273,14 +253,13 @@ def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
     ]
     if summary.manual_label_total:
         lines.append(
-            f"Agreement vs gold labels: "
+            "Agreement vs gold labels: "
             f"{summary.manual_label_matches}/{summary.manual_label_total} "
             f"({_fmt_pct(summary.manual_label_agreement)})"
         )
 
     if summary.by_category:
-        lines.append("")
-        lines.append("Breakdown by category:")
+        lines.extend(["", "Breakdown by category:"])
         for category, stats in summary.by_category.items():
             cat_scored = stats.total_citations - stats.judge_errors
             lines.append(
@@ -292,8 +271,7 @@ def format_report(summary: EvaluationSummary, verbose: bool = False) -> str:
             )
 
     if verbose:
-        lines.append("")
-        lines.append("Per-case details:")
+        lines.extend(["", "Per-case details:"])
         for case in summary.cases:
             lines.append(
                 f"  [{case.case_id}] ({case.category}) "

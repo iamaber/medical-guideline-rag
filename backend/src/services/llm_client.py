@@ -1,17 +1,4 @@
-"""Unified async LLM client supporting multiple providers via Pydantic AI.
-
-This module provides a unified interface for interacting with various LLM providers.
-Provider selection is done through environment variables:
-- LLM_PROVIDER: groq (default), openai, anthropic, google, zai, ollama, azure, deepseek
-- LLM_MODEL: model name for the selected provider
-- <PROVIDER>_API_KEY: API key for the selected provider
-
-Example usage:
-    from src.services.llm_client import get_llm_client
-
-    client = get_llm_client()
-    generation = await client.generate_text("Hello, world!")
-"""
+"""Unified async LLM client supporting multiple providers via Pydantic AI."""
 
 import asyncio
 import logging
@@ -57,6 +44,39 @@ Please ensure that:
 
 For medical emergencies, please contact your healthcare provider immediately."""
 
+_ADVICE_SYSTEM_PROMPT = """You are a medical AI assistant specializing in medication
+guidance and drug interactions.
+
+Provide evidence-based medication advice following these guidelines:
+1. Ground every clinical claim in the supplied EVIDENCE BASE and DRUG MONOGRAPH excerpts
+2. Focus on drug safety, proper dosing, and potential interactions
+3. Consider patient-specific factors (age, gender, medical conditions)
+4. Use clear, professional medical terminology
+5. Include practical management strategies and monitoring recommendations
+6. Highlight any warnings or contraindications clearly
+7. Cite the supporting document ids in square brackets (e.g. [PMID:12345678]) next to
+   claims that come from the evidence base. Never invent a citation.
+
+If the supplied context does not cover a question, say so explicitly instead of guessing.
+
+Use concise bullets and keep the full response to 700 words or fewer, including headings.
+Format your response as a structured medical consultation with:
+- Medication-specific guidance
+- Interaction warnings (if applicable)
+- Monitoring parameters
+- Lifestyle recommendations
+- Emergency protocols (if needed)"""
+
+_MISSING_KEY_MESSAGES = {
+    LLMProvider.GROQ: "GROQ_API_KEY or LLM_API_KEY is required for Groq provider",
+    LLMProvider.OPENAI: "OPENAI_API_KEY is required for OpenAI provider",
+    LLMProvider.ZAI: "LLM_API_KEY is required for z.ai provider",
+    LLMProvider.ANTHROPIC: "ANTHROPIC_API_KEY is required for Anthropic provider",
+    LLMProvider.GOOGLE: "GOOGLE_API_KEY (or GEMINI_API_KEY) is required for Google provider",
+    LLMProvider.DEEPSEEK: "DEEPSEEK_API_KEY is required for DeepSeek provider",
+    LLMProvider.AZURE: "AZURE_OPENAI_API_KEY is required for Azure provider",
+}
+
 
 @dataclass(frozen=True)
 class Generation:
@@ -65,13 +85,9 @@ class Generation:
 
 
 class UnifiedLLMClient:
-    def __init__(self, settings: Optional[LLMSettings] = None) -> None:
-        """Initialize the unified LLM client.
+    """Multi-provider Pydantic AI wrapper with bounded prompts, timeouts, and fallback."""
 
-        Args:
-            settings: Optional LLM settings. If not provided, settings are
-                loaded from environment variables.
-        """
+    def __init__(self, settings: Optional[LLMSettings] = None) -> None:
         self.settings = settings or LLMSettings()
         self._model: Optional[Any] = None
         self._fallback_model: Optional[Any] = None
@@ -95,10 +111,11 @@ class UnifiedLLMClient:
                 self.settings.llm_provider.value,
                 self.settings.llm_model,
             )
-        except Exception as e:
-            logger.error("Failed to initialize LLM client (%s)", type(e).__name__)
+        except Exception as exc:
+            logger.error("Failed to initialize LLM client (%s)", type(exc).__name__)
             self._model = None
             return
+
         fallback_model = self.settings.effective_fallback_model
         if fallback_model:
             self._fallback_model = self._create_model_for_provider(
@@ -106,70 +123,37 @@ class UnifiedLLMClient:
             )
 
     def _create_model_for_provider(self, provider: LLMProvider, model_name: str) -> Any:
-        """Create a model instance for the specified provider.
+        if provider == LLMProvider.OLLAMA:
+            return OpenAIChatModel(
+                model_name,
+                provider=OpenAIProvider(base_url=self.settings.ollama_base_url, api_key="ollama"),
+            )
 
-        Args:
-            provider: The LLM provider to use.
-            model_name: The model name for the provider.
-
-        Returns:
-            A Pydantic AI model instance.
-
-        Raises:
-            ValueError: If the provider is not supported or API key is missing.
-        """
         api_key = self.settings.get_api_key_for_provider(provider)
+        if not api_key:
+            raise ValueError(
+                _MISSING_KEY_MESSAGES.get(provider, f"Unsupported provider: {provider}")
+            )
 
         if provider == LLMProvider.GROQ:
-            if not api_key:
-                raise ValueError("GROQ_API_KEY or LLM_API_KEY is required for Groq provider")
             groq_client = AsyncGroq(api_key=api_key, max_retries=0, timeout=LLM_TIMEOUT_SECONDS)
             return GroqModel(model_name, provider=GroqProvider(groq_client=groq_client))
-
         if provider == LLMProvider.OPENAI:
-            if not api_key:
-                raise ValueError("OPENAI_API_KEY is required for OpenAI provider")
             return OpenAIChatModel(model_name, provider=OpenAIProvider(api_key=api_key))
-
         if provider == LLMProvider.ZAI:
-            if not api_key:
-                raise ValueError("LLM_API_KEY is required for z.ai provider")
             return OpenAIChatModel(
                 model_name,
                 provider=OpenAIProvider(
                     base_url="https://open.bigmodel.cn/api/paas/v4", api_key=api_key
                 ),
             )
-
         if provider == LLMProvider.ANTHROPIC:
-            if not api_key:
-                raise ValueError("ANTHROPIC_API_KEY is required for Anthropic provider")
             return AnthropicModel(model_name, provider=AnthropicProvider(api_key=api_key))
-
         if provider == LLMProvider.GOOGLE:
-            if not api_key:
-                raise ValueError(
-                    "GOOGLE_API_KEY (or GEMINI_API_KEY) is required for Google provider"
-                )
             return GoogleModel(model_name, provider=GoogleProvider(api_key=api_key))
-
-        if provider == LLMProvider.OLLAMA:
-            return OpenAIChatModel(
-                model_name,
-                provider=OpenAIProvider(
-                    base_url=self.settings.ollama_base_url,
-                    api_key="ollama",
-                ),
-            )
-
         if provider == LLMProvider.DEEPSEEK:
-            if not api_key:
-                raise ValueError("DEEPSEEK_API_KEY is required for DeepSeek provider")
             return OpenAIChatModel(model_name, provider=DeepSeekProvider(api_key=api_key))
-
         if provider == LLMProvider.AZURE:
-            if not api_key:
-                raise ValueError("AZURE_OPENAI_API_KEY is required for Azure provider")
             if not self.settings.azure_openai_endpoint:
                 raise ValueError("AZURE_OPENAI_ENDPOINT is required for Azure provider")
             azure_client = AsyncAzureOpenAI(
@@ -177,16 +161,12 @@ class UnifiedLLMClient:
                 api_version=self.settings.azure_openai_api_version,
                 api_key=api_key,
             )
-            return OpenAIChatModel(
-                model_name,
-                provider=OpenAIProvider(openai_client=azure_client),
-            )
+            return OpenAIChatModel(model_name, provider=OpenAIProvider(openai_client=azure_client))
 
         raise ValueError(f"Unsupported provider: {provider}")
 
     @property
     def is_available(self) -> bool:
-        """Check if the LLM client is available."""
         return self._model is not None
 
     @property
@@ -220,6 +200,7 @@ class UnifiedLLMClient:
         except Exception as exc:
             if self._fallback_model is None or not self._is_rate_limited(exc):
                 return Generation(self._failure_from_exception(exc), from_llm=False)
+
         logger.warning(
             "Primary model rate limited; trying %s", self.settings.effective_fallback_model
         )
@@ -246,8 +227,7 @@ class UnifiedLLMClient:
         return Generation(result.output, from_llm=True)
 
     def generate_sync(self, system_prompt: str, user_prompt: str) -> Generation:
-        # Reuse the event loop, as Agent.run_sync does, so pooled HTTP clients
-        # remain usable across repeated synchronous calls.
+        # Reuse the event loop so pooled HTTP clients stay usable across sync calls.
         try:
             loop = asyncio.get_event_loop()
         except RuntimeError:
@@ -265,13 +245,12 @@ class UnifiedLLMClient:
             timeout=LLM_TIMEOUT_SECONDS,
         )
         if self.settings.llm_provider == LLMProvider.GROQ and reasoning_effort:
-            # Pydantic AI 1.30.1 forwards Groq-specific settings through extra_body.
             settings["extra_body"] = {"reasoning_effort": reasoning_effort}
         return Agent(model, instructions=system_prompt, model_settings=settings, retries=0)
 
     @staticmethod
     def _causes(exc: BaseException) -> List[BaseException]:
-        causes = []
+        causes: List[BaseException] = []
         cause: Optional[BaseException] = exc
         while cause is not None:
             causes.append(cause)
@@ -302,10 +281,11 @@ class UnifiedLLMClient:
             "timeout": "The AI request timed out after 30 seconds.",
             "error": "The AI service could not complete the request.",
         }
-        if reason == "missing_key":
-            note = f"API key is missing; configure {' or '.join(self.missing_configuration())}."
-        else:
-            note = notes[reason]
+        note = (
+            f"API key is missing; configure {' or '.join(self.missing_configuration())}."
+            if reason == "missing_key"
+            else notes[reason]
+        )
         if reason == "rate_limit" and retry_after:
             note += f" Retry after {retry_after}."
         return f"{FALLBACK_RESPONSE}\n\nService note: {note}"
@@ -329,126 +309,86 @@ class UnifiedLLMClient:
         pubmed_context: List[Dict[str, Any]],
         medex_context: List[str],
     ) -> Generation:
-        system_prompt = """You are a medical AI assistant specializing in medication
-guidance and drug interactions.
+        med_lines = []
+        for idx, med in enumerate(medications, start=1):
+            label = med.get("name", "Unknown")
+            if med.get("generic_name"):
+                label = f"{label} ({med['generic_name']})"
+            med_lines.append(f"{idx}. {label} - Schedule: {med.get('schedule', 'N/A')}")
 
-Provide evidence-based medication advice following these guidelines:
-1. Ground every clinical claim in the supplied EVIDENCE BASE and DRUG MONOGRAPH excerpts
-2. Focus on drug safety, proper dosing, and potential interactions
-3. Consider patient-specific factors (age, gender, medical conditions)
-4. Use clear, professional medical terminology
-5. Include practical management strategies and monitoring recommendations
-6. Highlight any warnings or contraindications clearly
-7. Cite the supporting document ids in square brackets (e.g. [PMID:12345678]) next to
-   claims that come from the evidence base. Never invent a citation.
+        sections = [
+            (
+                "Patient Information:\n"
+                f"- Age: {patient_info.get('age', 'N/A')}\n"
+                f"- Gender: {patient_info.get('gender', 'N/A')}\n"
+                f"- Medical Conditions: {', '.join(patient_info.get('medical_conditions', []))}\n"
+                f"- Regimen Type: {patient_info.get('regimen_type', 'Unknown')}"
+            ),
+            f"Medications ({len(medications)}):\n" + "\n".join(med_lines),
+        ]
 
-If the supplied context does not cover a question, say so explicitly instead of guessing.
-
-Use concise bullets and keep the full response to 700 words or fewer, including headings.
-Format your response as a structured medical consultation with:
-- Medication-specific guidance
-- Interaction warnings (if applicable)
-- Monitoring parameters
-- Lifestyle recommendations
-- Emergency protocols (if needed)"""
-
-        user_prompt = f"""Patient Information:
-- Age: {patient_info.get("age", "N/A")}
-- Gender: {patient_info.get("gender", "N/A")}
-- Medical Conditions: {", ".join(patient_info.get("medical_conditions", []))}
-- Regimen Type: {patient_info.get("regimen_type", "Unknown")}
-
-Medications ({len(medications)}):
-"""
-        for i, medication in enumerate(medications, 1):
-            medication_name = medication.get("name", "Unknown")
-            generic_name = medication.get("generic_name")
-            if generic_name:
-                medication_name = f"{medication_name} ({generic_name})"
-            schedule = medication.get("schedule", "N/A")
-            user_prompt += f"{i}. {medication_name} - Schedule: {schedule}\n"
-
-        drug_interactions = patient_info.get("drug_interactions", [])
-        if drug_interactions:
-            user_prompt += f"\nDrug Interactions Detected: {len(drug_interactions)}\n"
-            for interaction in drug_interactions:
-                user_prompt += f"- {interaction.get('description', 'Unknown interaction')}\n"
+        interactions = patient_info.get("drug_interactions", [])
+        if interactions:
+            items = "\n".join(
+                f"- {item.get('description', 'Unknown interaction')}" for item in interactions
+            )
+            sections.append(f"Drug Interactions Detected: {len(interactions)}\n{items}")
 
         evidence = self._format_evidence(pubmed_context[:5])
         if evidence:
             shown = min(len(pubmed_context), 5)
-            user_prompt += (
-                f"\nEVIDENCE BASE ({len(pubmed_context)} retrieved articles, "
-                f"top {shown} shown):\n"
+            sections.append(
+                f"EVIDENCE BASE ({len(pubmed_context)} retrieved articles, "
+                f"top {shown} shown):\n{evidence}"
             )
-            user_prompt += evidence
         else:
-            user_prompt += "\nEVIDENCE BASE: no matching literature was retrieved.\n"
+            sections.append("EVIDENCE BASE: no matching literature was retrieved.")
 
         monographs = self._format_medex(medex_context)
-        if monographs:
-            user_prompt += f"\nDRUG MONOGRAPH EXCERPTS (scraped):\n{monographs}"
-        else:
-            user_prompt += "\nDRUG MONOGRAPH EXCERPTS: none available.\n"
-
-        user_prompt += (
-            "\n\nBased only on the patient profile, detected interactions and the "
-            "supplied context above, provide concise medication guidance focusing on "
-            "safety, efficacy, and patient-specific considerations. Cite evidence-backed "
-            "claims with the bracketed labels shown above, such as [PMID:12345678]."
+        sections.append(
+            f"DRUG MONOGRAPH EXCERPTS (scraped):\n{monographs}"
+            if monographs
+            else "DRUG MONOGRAPH EXCERPTS: none available."
+        )
+        sections.append(
+            "Based only on the patient profile, detected interactions and the supplied "
+            "context above, provide concise medication guidance focusing on safety, efficacy, "
+            "and patient-specific considerations. Cite evidence-backed claims with the "
+            "bracketed labels shown above, such as [PMID:12345678]."
         )
 
-        return await self.generate(system_prompt, user_prompt)
+        return await self.generate(_ADVICE_SYSTEM_PROMPT, "\n\n".join(sections))
 
     @staticmethod
     def _citation_label(article: Dict[str, Any]) -> str:
         match = PUBMED_ID_PATTERN.search(str(article.get("source", "")))
-        if match:
-            return f"PMID:{match.group(1)}"
-        return f"WHO: {article.get('title', 'Unknown')}"
+        return f"PMID:{match.group(1)}" if match else f"WHO: {article.get('title', 'Unknown')}"
 
     @classmethod
     def _format_evidence(cls, pubmed_context: List[Dict[str, Any]]) -> str:
-        """Format retrieved articles with their actual text, truncated to a token budget."""
-        if not pubmed_context:
-            return ""
-
         blocks: List[str] = []
         remaining = MAX_EVIDENCE_CHARS
-
         for article in pubmed_context:
             if remaining <= 0:
                 break
-
-            title = article.get("title", "Unknown")
-            year = article.get("publication_year", "N/A")
-            body = article.get("abstract") or article.get("content") or ""
-            body = " ".join(str(body).split())[:MAX_ARTICLE_CHARS]
+            body = " ".join(str(article.get("abstract") or article.get("content") or "").split())[
+                :MAX_ARTICLE_CHARS
+            ]
             if not body:
                 continue
-
-            block = f"[{cls._citation_label(article)}] {title} ({year})\n{body}"
-            block = block[:remaining]
+            title = article.get("title", "Unknown")
+            year = article.get("publication_year", "N/A")
+            block = f"[{cls._citation_label(article)}] {title} ({year})\n{body}"[:remaining]
             blocks.append(block)
-            remaining -= len(block) + 2  # account for the "\n\n" separator
-
+            remaining -= len(block) + 2
         return "\n\n".join(blocks)[:MAX_EVIDENCE_CHARS]
 
     @staticmethod
     def _format_medex(medex_context: List[str]) -> str:
-        """Format scraped drug monographs, truncated to a token budget."""
-        if not medex_context:
-            return ""
-
         combined = "\n\n".join(" ".join(str(entry).split()) for entry in medex_context if entry)
         return combined[:MAX_MEDEX_CHARS]
 
     def get_model_info(self) -> Dict[str, Any]:
-        """Get information about the current model configuration.
-
-        Returns:
-            A dictionary containing model configuration details.
-        """
         return {
             "provider": self.settings.llm_provider.value,
             "model": self.settings.llm_model,
@@ -462,11 +402,6 @@ _llm_client: Optional[UnifiedLLMClient] = None
 
 
 def get_llm_client() -> UnifiedLLMClient:
-    """Get the shared LLM client instance.
-
-    Returns:
-        The singleton UnifiedLLMClient instance.
-    """
     global _llm_client
     if _llm_client is None:
         _llm_client = UnifiedLLMClient()
@@ -474,6 +409,5 @@ def get_llm_client() -> UnifiedLLMClient:
 
 
 def reset_llm_client() -> None:
-    """Reset the LLM client (useful for testing or reconfiguration)."""
     global _llm_client
     _llm_client = None

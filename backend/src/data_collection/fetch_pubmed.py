@@ -4,11 +4,12 @@ import time
 
 from Bio import Entrez
 
-from config.settings import NCBI_API_KEY, NCBI_EMAIL
+from config.settings import get_settings
 from src.preprocessing.clean_text import nlp_preprocessing
 
-Entrez.email = NCBI_EMAIL
-Entrez.api_key = NCBI_API_KEY
+_settings = get_settings()
+Entrez.email = _settings.ncbi_email
+Entrez.api_key = _settings.ncbi_api_key.get_secret_value() if _settings.ncbi_api_key else None
 
 # Define search queries grouped by disease/topic
 SEARCH_QUERIES = {
