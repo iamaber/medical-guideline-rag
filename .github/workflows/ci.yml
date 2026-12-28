@@ -23,11 +23,11 @@ jobs:
       - name: Run tests
         run: uv run pytest -q
       - name: Check formatting
-        run: uv run black --check app config src tests
+        run: uv run black --check app config eval src tests
       - name: Check import order
-        run: uv run isort --check-only app config src tests
+        run: uv run isort --check-only app config eval src tests
       - name: Lint
-        run: uv run flake8 app config src tests
+        run: uv run flake8 app config eval src tests
 
   frontend:
     runs-on: ubuntu-latest
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.24.0"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
