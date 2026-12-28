@@ -44,18 +44,12 @@ export default function HomePage() {
     apiClient
       .getStats()
       .then(({ services }) => {
-        const s = services as {
-          vector_search?: { total_documents?: number };
-          drug_database?: { total_drugs?: number };
-          knowledge_graph?: { drug_nodes?: number; known_interactions?: number };
-          llm_client?: { model?: string };
-        };
         setStats({
-          passages: s.vector_search?.total_documents ?? 0,
-          brands: s.drug_database?.total_drugs ?? 0,
-          drugs: s.knowledge_graph?.drug_nodes ?? 0,
-          pairs: s.knowledge_graph?.known_interactions ?? 0,
-          model: s.llm_client?.model ?? '',
+          passages: services.vector_search?.total_documents ?? 0,
+          brands: services.drug_database?.total_drugs ?? 0,
+          drugs: services.knowledge_graph?.drug_nodes ?? 0,
+          pairs: services.knowledge_graph?.known_interactions ?? 0,
+          model: services.llm_client?.model ?? '',
         });
       })
       .catch((err) => console.error('Failed to load stats:', err));

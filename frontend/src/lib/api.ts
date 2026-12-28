@@ -1,12 +1,5 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 
-export interface MedicationInfo {
-  name: string;
-  url?: string;
-  medex_data?: string;
-  schedule: string;
-}
-
 export interface UserInput {
   meds: string[];
   schedule: string[];
@@ -53,99 +46,82 @@ export interface AdviceResponse {
   advice_format: string;
 }
 
-export interface HealthResponse {
-  status: string;
-  services: string;
-  timestamp: string;
-  services_detail: Record<string, boolean>;
-  missing_configuration: string[];
+export type Severity = 'minor' | 'moderate' | 'major' | 'severe' | 'contraindicated';
+
+export interface CheckedDrug {
+  name: string;
+  generic_name: string | null;
+  found_in_database: boolean;
+  ingredients: string[];
 }
 
-export interface DrugInfo {
-  drug_name: string;
-  url: string;
-  found: boolean;
+export interface InteractionResult {
+  medications: string[];
+  severity: Severity;
+  category: string;
+  description: string;
+  mechanism: string;
+  clinical_significance: string;
+  risk_factors: string[];
+  monitoring_required: string[];
+  management_strategy: string;
+}
+
+export interface InteractionResponse {
+  data: InteractionResult[];
+  checked: CheckedDrug[];
+  known_interactions: number;
 }
 
 export interface SystemStats {
   timestamp: string;
   api_version: string;
-  services: Record<string, unknown>;
+  services: {
+    vector_search?: { total_documents?: number };
+    drug_database?: { total_drugs?: number };
+    knowledge_graph?: { drug_nodes?: number; known_interactions?: number };
+    llm_client?: { model?: string };
+  };
 }
 
 class ApiClient {
-  private baseUrl: string;
+  constructor(private readonly baseUrl: string = API_BASE_URL) {}
 
-  constructor(baseUrl: string = API_BASE_URL) {
-    this.baseUrl = baseUrl;
-  }
-
-  async get<T>(endpoint: string): Promise<T> {
-    // No custom headers here: they would turn every GET into a CORS preflight.
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
-      method: 'GET',
-    });
-
+  private async request<T>(endpoint: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(`${this.baseUrl}${endpoint}`, init);
     if (!response.ok) {
       throw new Error(`API error: ${response.status} ${response.statusText}`);
     }
-
     return response.json();
   }
 
-  async post<T>(endpoint: string, data: unknown): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+  get<T>(endpoint: string): Promise<T> {
+    // No custom headers here: they would turn every GET into a CORS preflight.
+    return this.request<T>(endpoint, { method: 'GET' });
+  }
+
+  post<T>(endpoint: string, data: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
-    }
-
-    return response.json();
   }
 
-  async searchDrugs(query: string, limit: number = 10): Promise<DrugSearchResult> {
-    const params = new URLSearchParams({
-      query,
-      limit: limit.toString(),
-    });
+  searchDrugs(query: string, limit: number = 10): Promise<DrugSearchResult> {
+    const params = new URLSearchParams({ query, limit: limit.toString() });
     return this.get<DrugSearchResult>(`/search_drugs?${params}`);
   }
 
-  async getMedicationAdvice(userInput: UserInput): Promise<AdviceResponse> {
+  getMedicationAdvice(userInput: UserInput): Promise<AdviceResponse> {
     return this.post<AdviceResponse>('/advise', userInput);
   }
 
-  async getMedicationAdviceHtml(userInput: UserInput): Promise<string> {
-    const response = await fetch(`${this.baseUrl}/advise/html`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(userInput),
-    });
-
-    if (!response.ok) {
-      throw new Error(`API error: ${response.status} ${response.statusText}`);
-    }
-
-    return response.text();
+  checkDrugInteractions(medications: string[]): Promise<InteractionResponse> {
+    return this.post<InteractionResponse>('/drug_interactions', { medications });
   }
 
-  async getDrugInfo(drugName: string): Promise<DrugInfo> {
-    return this.get<DrugInfo>(`/drug_info/${encodeURIComponent(drugName)}`);
-  }
-
-  async getHealth(): Promise<HealthResponse> {
-    return this.get<HealthResponse>('/health');
-  }
-
-  async getStats(): Promise<SystemStats> {
+  getStats(): Promise<SystemStats> {
     return this.get<SystemStats>('/stats');
   }
 }
