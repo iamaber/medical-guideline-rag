@@ -58,15 +58,59 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Evaluate PMID citation faithfulness and uncited claim rate."
     )
-    parser.add_argument("--cases", type=Path, default=DEFAULT_CASES_PATH)
-    parser.add_argument("--metadata", type=Path, default=DEFAULT_METADATA_PATH)
-    parser.add_argument("--judge", choices=("lexical", "manual", "llm"), default="lexical")
-    parser.add_argument("--min-overlap", type=_unit_interval, default=0.35)
-    parser.add_argument("--category", choices=("grounded", "failure_mode"), default=None)
-    parser.add_argument("--json", action="store_true", dest="as_json")
-    parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--min-support-rate", type=_unit_interval, default=None)
-    parser.add_argument("--max-uncited-rate", type=_unit_interval, default=None)
+    parser.add_argument(
+        "--cases",
+        type=Path,
+        default=DEFAULT_CASES_PATH,
+        help="Path to the JSON evaluation cases file.",
+    )
+    parser.add_argument(
+        "--metadata",
+        type=Path,
+        default=DEFAULT_METADATA_PATH,
+        help="Path to documents_metadata.json containing indexed PubMed abstracts.",
+    )
+    parser.add_argument(
+        "--judge",
+        choices=("lexical", "manual", "llm"),
+        default="lexical",
+        help="Citation support judge to run (default: lexical).",
+    )
+    parser.add_argument(
+        "--min-overlap",
+        type=_unit_interval,
+        default=0.35,
+        help="Minimum content-token overlap ratio for the lexical judge (default: 0.35).",
+    )
+    parser.add_argument(
+        "--category",
+        choices=("grounded", "failure_mode"),
+        default=None,
+        help="Optional subset filter by case category.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="Emit the full EvaluationSummary as JSON.",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Include per-case breakdowns and flagged citations/uncited claims.",
+    )
+    parser.add_argument(
+        "--min-support-rate",
+        type=_unit_interval,
+        default=None,
+        help="Optional minimum citation support rate threshold (0.0-1.0); exits 1 if breached.",
+    )
+    parser.add_argument(
+        "--max-uncited-rate",
+        type=_unit_interval,
+        default=None,
+        help="Optional maximum uncited claim rate threshold (0.0-1.0); exits 1 if breached.",
+    )
     return parser.parse_args(argv)
 
 

@@ -140,7 +140,8 @@ def strip_citations(text: str) -> str:
         cleaned = pattern.sub("", cleaned)
     cleaned = _MARKDOWN_LINK_RE.sub(r"\1", cleaned)
     cleaned = _BOLD_ITALIC_RE.sub("", cleaned)
-    cleaned = re.sub(r"\(\s*\)|\[\s*\]", "", cleaned)
+    cleaned = re.sub(r"\(\s*\)", "", cleaned)
+    cleaned = re.sub(r"\[\s*\]", "", cleaned)
     cleaned = re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
     return " ".join(cleaned.split()).strip()
 

@@ -228,6 +228,7 @@ async def global_exception_handler(_request: Request, exc: Exception) -> JSONRes
 
 @app.get("/api", response_model=dict)
 async def api_info() -> dict:
+    """Return API metadata independently of the optional static frontend."""
     return {
         "message": "Medical Guideline RAG API",
         "status": "operational",
@@ -240,6 +241,7 @@ async def api_info() -> dict:
 @app.get("/health", response_model=HealthResponse)
 @handle_api_errors
 async def health_check() -> HealthResponse:
+    """Report overall API health (healthy, degraded, or unhealthy) and missing config."""
     if services is None:
         return HealthResponse(
             status="unhealthy",
@@ -272,6 +274,7 @@ async def health_check() -> HealthResponse:
 async def search_drugs(
     query: str = Query(..., min_length=2), limit: int = Query(10, ge=1, le=50)
 ) -> DrugSearchResult:
+    """Search for matching drug brand names in the local MedEx index."""
     drug_lookup = _get_services().drug_lookup()
     ensure_service(drug_lookup, "Drug lookup")
     return DrugSearchResult(query=query, results=drug_lookup.search_drugs(query.strip(), limit))
@@ -280,6 +283,7 @@ async def search_drugs(
 @app.get("/drug_info/{drug_name}")
 @handle_api_errors
 async def get_drug_info(drug_name: str) -> dict:
+    """Look up the MedEx URL for a specific drug brand name."""
     drug_lookup = _get_services().drug_lookup()
     ensure_service(drug_lookup, "Drug lookup")
     url = drug_lookup.find_drug_url(drug_name)
@@ -291,6 +295,7 @@ async def get_drug_info(drug_name: str) -> dict:
 @app.post("/advise", response_model=dict, dependencies=[Depends(_enforce_access)])
 @handle_api_errors
 async def get_medication_advice(user_input: UserInput) -> dict:
+    """Generate cited medication advice for a patient regimen."""
     if len(user_input.meds) != len(user_input.schedule):
         raise HTTPException(
             status_code=400, detail="Number of medications must match number of schedules"
@@ -340,6 +345,7 @@ async def get_medication_advice(user_input: UserInput) -> dict:
 @app.post("/advise/html", dependencies=[Depends(_enforce_access)])
 @handle_api_errors
 async def get_medication_advice_html(user_input: UserInput) -> HTMLResponse:
+    """Generate medication advice formatted as a sanitized HTML report."""
     advice_response = await get_medication_advice(user_input)
     return HTMLResponse(
         content=_render_html_advice(advice_response["advice"]),
@@ -355,6 +361,7 @@ async def get_medication_advice_html(user_input: UserInput) -> HTMLResponse:
 @app.post("/drug_interactions", dependencies=[Depends(_enforce_access)])
 @handle_api_errors
 async def check_drug_interactions(request_data: DrugInteractionRequest) -> dict:
+    """Check known pairwise interactions between the active ingredients of each medication."""
     patient_info = (
         request_data.patient_info.model_dump(exclude_none=True) if request_data.patient_info else {}
     )
@@ -397,6 +404,7 @@ async def check_drug_interactions(request_data: DrugInteractionRequest) -> dict:
 @app.get("/stats")
 @handle_api_errors
 async def get_system_stats() -> dict:
+    """Return index, drug database, knowledge graph, and LLM configuration statistics."""
     svc = _get_services()
     service_stats: Dict[str, Any] = {}
     if svc.is_available("drug_lookup"):
@@ -440,7 +448,7 @@ async def _process_medications(
             medex_contexts.append(page.text)
             warnings.extend(
                 line.strip()
-                for line in page.text.splitlines()
+                for line in page.text.split("\n")
                 if any(kw in line.lower() for kw in _INTERACTION_KEYWORDS)
             )
         medications.append(

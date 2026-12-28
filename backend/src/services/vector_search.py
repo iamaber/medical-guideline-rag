@@ -58,8 +58,13 @@ class VectorSearch:
             return
 
         data_path = Path(data_dir) if data_dir else Paths.PROCESSED_DIR
+        json_files = list(data_path.glob("*.json"))
+        if not json_files:
+            logger.warning("No JSON files found in %s", data_path)
+            return
+
         documents: List[Dict[str, Any]] = []
-        for json_file in data_path.glob("*.json"):
+        for json_file in json_files:
             try:
                 with open(json_file, "r", encoding="utf-8") as fh:
                     data = json.load(fh)

@@ -108,6 +108,19 @@ def test_post_period_citations_attach_to_preceding_sentence() -> None:
     assert subject_citation.claims[1].pmids == ("39838337",)
     assert "reports a 20% drop" in subject_citation.claims[1].claim_text
 
+    # Adjacent plain + markdown-linked post-period citations both attach without leaving a URL.
+    linked_pair = parse_answer(
+        "Adherence improves blood pressure control. "
+        "[PMID:39838337][PMID:40124766](https://pubmed.ncbi.nlm.nih.gov/40124766/)"
+    )
+    assert len(linked_pair.claims) == 1
+    assert linked_pair.claims[0].pmids == ("39838337", "40124766")
+
+    # Nested empty brackets around a standalone citation attach to the preceding claim.
+    nested = parse_answer("Adherence improves blood pressure control.\n\n[([PMID:39838337])]")
+    assert len(nested.claims) == 1
+    assert nested.claims[0].pmids == ("39838337",)
+
 
 def test_who_citations_are_tracked_and_not_counted_as_uncited() -> None:
     answer = (

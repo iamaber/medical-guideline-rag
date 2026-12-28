@@ -19,11 +19,37 @@ class GenderEnum(str, Enum):
 class UserInput(BaseModel):
     """Input payload for ``POST /advise`` and ``POST /advise/html``."""
 
-    meds: List[str] = Field(..., min_length=1, max_length=MAX_MEDICATIONS)
-    schedule: List[str] = Field(..., min_length=1, max_length=MAX_MEDICATIONS)
-    age: int = Field(..., ge=1, le=120)
-    gender: GenderEnum
-    conditions: Optional[List[str]] = Field(default=None, max_length=MAX_MEDICATIONS)
+    meds: List[str] = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_MEDICATIONS,
+        description="List of medication names",
+    )
+    schedule: List[str] = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_MEDICATIONS,
+        description="Dosing schedule for each medication (e.g., '1+0+1')",
+    )
+    age: int = Field(..., ge=1, le=120, description="Patient age")
+    gender: GenderEnum = Field(..., description="Patient gender")
+    conditions: Optional[List[str]] = Field(
+        default=None,
+        max_length=MAX_MEDICATIONS,
+        description="List of patient medical conditions",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "meds": ["Adol 500", "Napa Extra"],
+                "schedule": ["1+0+1", "0+1+0"],
+                "age": 35,
+                "gender": "M",
+                "conditions": ["diabetes", "hypertension"],
+            }
+        }
+    }
 
     @field_validator("meds", "schedule")
     @classmethod
@@ -40,13 +66,22 @@ class UserInput(BaseModel):
 
 
 class PatientInfo(BaseModel):
+    """Patient context for an interaction check."""
+
     age: Optional[int] = Field(default=None, ge=1, le=120)
     gender: Optional[GenderEnum] = None
     medical_conditions: Optional[List[str]] = Field(default=None, max_length=MAX_MEDICATIONS)
 
 
 class DrugInteractionRequest(BaseModel):
-    medications: List[str] = Field(..., min_length=2, max_length=MAX_MEDICATIONS)
+    """Request body for ``POST /drug_interactions``."""
+
+    medications: List[str] = Field(
+        ...,
+        min_length=2,
+        max_length=MAX_MEDICATIONS,
+        description="At least two medication names",
+    )
     patient_info: Optional[PatientInfo] = None
 
 
@@ -68,11 +103,15 @@ class MedicationInfo(BaseModel):
 
 
 class DrugSearchResult(BaseModel):
+    """Result of a drug brand-name search query."""
+
     query: str
     results: List[str]
 
 
 class HealthResponse(BaseModel):
+    """Health check response."""
+
     status: str
     services: str
     timestamp: Optional[str] = None
