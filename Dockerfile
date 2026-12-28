@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS frontend-build
+FROM node:22.24.0-bookworm-slim AS frontend-build
 
 WORKDIR /frontend
 ENV NEXT_TELEMETRY_DISABLED=1 \
